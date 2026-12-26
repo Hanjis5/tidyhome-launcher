@@ -5,6 +5,7 @@ import com.tidyhome.launcher.model.IconShapeStyle
 import com.tidyhome.launcher.model.IconTintMode
 import com.tidyhome.launcher.model.LauncherTheme
 import com.tidyhome.launcher.model.PageIndicatorStyle
+import com.tidyhome.launcher.model.SearchBarStyle
 import com.tidyhome.launcher.model.ThemeColors
 import com.tidyhome.launcher.model.ThemeDock
 import com.tidyhome.launcher.model.ThemeFontFamily
@@ -13,16 +14,110 @@ import com.tidyhome.launcher.model.ThemeGrid
 import com.tidyhome.launcher.model.ThemeIcons
 import com.tidyhome.launcher.model.ThemeLabels
 import com.tidyhome.launcher.model.ThemePageLayout
+import com.tidyhome.launcher.model.ThemeSearchBar
 import com.tidyhome.launcher.model.ThemeTypography
 import com.tidyhome.launcher.model.ThemeWallpaper
 
 /**
- * Bundled Phase 1 themes: Dark, Light, Colorful, and Minimal.
- * Every theme uses the exact same LauncherTheme schema as imported/exported theme files.
+ * Bundled themes (Schema v2 — fully backward-compatible with v1 theme JSON files).
+ * Each theme defines its own searchBar style and optional recommendedWallpaperId
+ * (offered on apply, NEVER forced!).
  */
 object BundledThemes {
 
+    val croissantRover = LauncherTheme(
+        schemaVersion = 2,
+        id = "croissant-rover",
+        name = "Croissant Rover",
+        description = "Midnight indigo canvas with warm golden croissant amber accents, squircle plates, and a frosted floating dock.",
+        author = "Hanjis5",
+        category = "Signature",
+        isDark = true,
+        colors = ThemeColors(
+            backgroundHex = "#0B1026",
+            backgroundGradientEndHex = "#1C2450",
+            surfaceHex = "#141B3D",
+            primaryHex = "#F5A623",
+            onPrimaryHex = "#1A1206",
+            accentHex = "#FFC65C",
+            onBackgroundHex = "#F4EFE6",
+            onSurfaceMutedHex = "#B8BEDD",
+            dockBackgroundHex = "#101736",
+            dockBorderHex = "#1C2450",
+            drawerBackgroundHex = "#0B1026",
+            indicatorActiveHex = "#F5A623",
+            indicatorInactiveHex = "#B8BEDD",
+            badgeSurfaceHex = "#1C2450",
+        ),
+        typography = ThemeTypography(
+            fontFamily = ThemeFontFamily.SYSTEM_SANS,
+            labelSizeSp = 12f,
+            labelWeight = ThemeFontWeight.MEDIUM,
+            labelLetterSpacingSp = 0.1f,
+            headerSizeSp = 21f,
+        ),
+        icons = ThemeIcons(
+            shape = IconShapeStyle.SQUIRCLE,
+            sizeDp = 56f,
+            tintMode = IconTintMode.ORIGINAL,
+            tintColorHex = "#F5A623",
+            tintAlpha = 0f,
+            containerBackgroundHex = "#1C2450",
+            containerBackgroundAlpha = 0.85f,
+            borderWidthDp = 0f,
+            borderColorHex = "#1C2450",
+        ),
+        labels = ThemeLabels(
+            showHomeLabels = true,
+            showDrawerLabels = true,
+            maxLines = 1,
+            shadowEnabled = true,
+            uppercase = false,
+        ),
+        dock = ThemeDock(
+            style = DockStyle.FLOATING_PILL,
+            cornerRadiusDp = 28f,
+            horizontalMarginDp = 16f,
+            verticalPaddingDp = 12f,
+            opacity = 0.80f,
+            showLabels = false,
+            borderWidthDp = 1f,
+        ),
+        grid = ThemeGrid(
+            columns = 4,
+            rows = 5,
+            horizontalSpacingDp = 16f,
+            verticalSpacingDp = 20f,
+            pageHorizontalPaddingDp = 18f,
+            pageTopPaddingDp = 10f,
+            pageBottomPaddingDp = 10f,
+            dockIconCount = 4,
+        ),
+        wallpaper = ThemeWallpaper(
+            useSystemWallpaper = true,
+            tintColorHex = "#0B1026",
+            tintAlpha = 0.55f,
+            homeBlurRadiusDp = 18f,
+            drawerBlurRadiusDp = 18f,
+            recommendedWallpaperId = "wp_croissant_rover",
+        ),
+        pageLayout = ThemePageLayout(
+            indicatorStyle = PageIndicatorStyle.DOTS,
+            showHeaderClock = true,
+            pageCardCornerRadiusDp = 28f,
+            pageCardBackgroundAlpha = 0f,
+        ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.PILL,
+            showOnPage1 = true,
+            cornerRadiusDp = 26f,
+            backgroundOpacity = 0.78f,
+            borderWidthDp = 1f,
+        ),
+    )
+
     val obsidianDark = LauncherTheme(
+        schemaVersion = 2,
         id = "obsidian-dark",
         name = "Obsidian Dark",
         description = "Deep slate canvas with indigo accents, squircle icons, and a floating glass dock.",
@@ -34,6 +129,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#18223C",
             surfaceHex = "#162038",
             primaryHex = "#818CF8",
+            onPrimaryHex = "#0A0F1D",
             accentHex = "#38BDF8",
             onBackgroundHex = "#F8FAFC",
             onSurfaceMutedHex = "#94A3B8",
@@ -94,6 +190,7 @@ object BundledThemes {
             tintAlpha = 0.45f,
             homeBlurRadiusDp = 0f,
             drawerBlurRadiusDp = 16f,
+            recommendedWallpaperId = "wp_obsidian_dark",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.DOTS,
@@ -101,9 +198,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 28f,
             pageCardBackgroundAlpha = 0f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.PILL,
+            showOnPage1 = true,
+            cornerRadiusDp = 24f,
+            backgroundOpacity = 0.75f,
+            borderWidthDp = 1f,
+        ),
     )
 
     val paperLight = LauncherTheme(
+        schemaVersion = 2,
         id = "paper-light",
         name = "Paper Light",
         description = "Warm daylight palette with soft circle icons, crisp serif headers, and a clean full-width dock.",
@@ -115,6 +220,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#ECE7DC",
             surfaceHex = "#FFFFFF",
             primaryHex = "#2563EB",
+            onPrimaryHex = "#FFFFFF",
             accentHex = "#0D9488",
             onBackgroundHex = "#1E293B",
             onSurfaceMutedHex = "#64748B",
@@ -175,6 +281,7 @@ object BundledThemes {
             tintAlpha = 0.62f,
             homeBlurRadiusDp = 6f,
             drawerBlurRadiusDp = 18f,
+            recommendedWallpaperId = "wp_paper_light",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.BAR,
@@ -182,9 +289,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 24f,
             pageCardBackgroundAlpha = 0.22f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.ROUNDED,
+            showOnPage1 = true,
+            cornerRadiusDp = 16f,
+            backgroundOpacity = 0.90f,
+            borderWidthDp = 1f,
+        ),
     )
 
     val chromaPop = LauncherTheme(
+        schemaVersion = 2,
         id = "chroma-pop",
         name = "Chroma Pop",
         description = "Playful gradient tint with coral & teal highlights, teardrop icons, and bold rounded labels.",
@@ -196,6 +311,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#0F4C5C",
             surfaceHex = "#2A1B5E",
             primaryHex = "#FF6B6B",
+            onPrimaryHex = "#1A0E2E",
             accentHex = "#2EC4B6",
             onBackgroundHex = "#FFFFFF",
             onSurfaceMutedHex = "#C4B5FD",
@@ -256,6 +372,7 @@ object BundledThemes {
             tintAlpha = 0.65f,
             homeBlurRadiusDp = 0f,
             drawerBlurRadiusDp = 20f,
+            recommendedWallpaperId = "wp_chroma_pop",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.NUMBERS,
@@ -263,9 +380,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 28f,
             pageCardBackgroundAlpha = 0.12f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.PILL,
+            showOnPage1 = true,
+            cornerRadiusDp = 28f,
+            backgroundOpacity = 0.78f,
+            borderWidthDp = 1.25f,
+        ),
     )
 
     val zenMinimal = LauncherTheme(
+        schemaVersion = 2,
         id = "zen-minimal",
         name = "Zen Minimal",
         description = "Distraction-free monochrome icons, hidden home labels, generous breathing room, transparent dock.",
@@ -277,6 +402,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#18181B",
             surfaceHex = "#1C1C1F",
             primaryHex = "#E4E4E7",
+            onPrimaryHex = "#111113",
             accentHex = "#A1A1AA",
             onBackgroundHex = "#FAFAFA",
             onSurfaceMutedHex = "#71717A",
@@ -337,6 +463,7 @@ object BundledThemes {
             tintAlpha = 0.68f,
             homeBlurRadiusDp = 10f,
             drawerBlurRadiusDp = 22f,
+            recommendedWallpaperId = "wp_zen_minimal",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.BAR,
@@ -344,9 +471,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 20f,
             pageCardBackgroundAlpha = 0f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.MINIMAL,
+            showOnPage1 = true,
+            cornerRadiusDp = 12f,
+            backgroundOpacity = 0.25f,
+            borderWidthDp = 0.5f,
+        ),
     )
 
     val sunsetGlow = LauncherTheme(
+        schemaVersion = 2,
         id = "sunset-glow",
         name = "Sunset Glow",
         description = "Warm twilight amber, coral, and plum palette with soft rounded squares and a floating dock.",
@@ -358,6 +493,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#8F3A4A",
             surfaceHex = "#34193D",
             primaryHex = "#FF9E64",
+            onPrimaryHex = "#24112E",
             accentHex = "#FF6E91",
             onBackgroundHex = "#FFF7ED",
             onSurfaceMutedHex = "#F3C6B8",
@@ -418,6 +554,7 @@ object BundledThemes {
             tintAlpha = 0.50f,
             homeBlurRadiusDp = 0f,
             drawerBlurRadiusDp = 18f,
+            recommendedWallpaperId = "wp_sunset_glow",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.DOTS,
@@ -425,9 +562,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 26f,
             pageCardBackgroundAlpha = 0.08f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.PILL,
+            showOnPage1 = true,
+            cornerRadiusDp = 24f,
+            backgroundOpacity = 0.72f,
+            borderWidthDp = 1f,
+        ),
     )
 
     val deepForest = LauncherTheme(
+        schemaVersion = 2,
         id = "deep-forest",
         name = "Deep Forest",
         description = "Calm pine and mossy emerald tones with serif headings, squircle icons, and a bordered dock.",
@@ -439,6 +584,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#1B3B2E",
             surfaceHex = "#162E24",
             primaryHex = "#6EE7B7",
+            onPrimaryHex = "#081711",
             accentHex = "#A7F3D0",
             onBackgroundHex = "#ECFDF5",
             onSurfaceMutedHex = "#86EFAC",
@@ -499,6 +645,7 @@ object BundledThemes {
             tintAlpha = 0.55f,
             homeBlurRadiusDp = 0f,
             drawerBlurRadiusDp = 16f,
+            recommendedWallpaperId = "wp_deep_forest",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.BAR,
@@ -506,9 +653,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 24f,
             pageCardBackgroundAlpha = 0.08f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.ROUNDED,
+            showOnPage1 = true,
+            cornerRadiusDp = 18f,
+            backgroundOpacity = 0.74f,
+            borderWidthDp = 1f,
+        ),
     )
 
     val retroPixel = LauncherTheme(
+        schemaVersion = 2,
         id = "retro-pixel",
         name = "Retro 80s",
         description = "Warm cream canvas with terracotta and teal accents, monospace labels, and sharp square icons.",
@@ -520,6 +675,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#E6D5B8",
             surfaceHex = "#FAF4E4",
             primaryHex = "#D95D39",
+            onPrimaryHex = "#FAF4E4",
             accentHex = "#2A9D8F",
             onBackgroundHex = "#2B2118",
             onSurfaceMutedHex = "#6E5A44",
@@ -580,6 +736,7 @@ object BundledThemes {
             tintAlpha = 0.70f,
             homeBlurRadiusDp = 0f,
             drawerBlurRadiusDp = 12f,
+            recommendedWallpaperId = "wp_retro_pixel",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.NUMBERS,
@@ -587,9 +744,17 @@ object BundledThemes {
             pageCardCornerRadiusDp = 12f,
             pageCardBackgroundAlpha = 0.25f,
         ),
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.OUTLINED,
+            showOnPage1 = true,
+            cornerRadiusDp = 8f,
+            backgroundOpacity = 0.85f,
+            borderWidthDp = 1.5f,
+        ),
     )
 
     val highContrast = LauncherTheme(
+        schemaVersion = 2,
         id = "high-contrast",
         name = "High Contrast",
         description = "Pure black background, bold white labels, electric yellow borders, and zero blur for maximum legibility.",
@@ -601,6 +766,7 @@ object BundledThemes {
             backgroundGradientEndHex = "#000000",
             surfaceHex = "#121212",
             primaryHex = "#FFE600",
+            onPrimaryHex = "#000000",
             accentHex = "#00F0FF",
             onBackgroundHex = "#FFFFFF",
             onSurfaceMutedHex = "#E5E7EB",
@@ -661,6 +827,7 @@ object BundledThemes {
             tintAlpha = 1.0f,
             homeBlurRadiusDp = 0f,
             drawerBlurRadiusDp = 0f,
+            recommendedWallpaperId = "wp_high_contrast",
         ),
         pageLayout = ThemePageLayout(
             indicatorStyle = PageIndicatorStyle.NUMBERS,
@@ -668,86 +835,12 @@ object BundledThemes {
             pageCardCornerRadiusDp = 16f,
             pageCardBackgroundAlpha = 0.0f,
         ),
-    )
-
-    val croissantRover = LauncherTheme(
-        id = "croissant-rover",
-        name = "Croissant Rover",
-        description = "Midnight indigo canvas with warm golden croissant amber accents, squircle plates, and a frosted floating dock.",
-        author = "Hanjis5",
-        category = "Signature",
-        isDark = true,
-        colors = ThemeColors(
-            backgroundHex = "#0B1026",
-            backgroundGradientEndHex = "#1C2450",
-            surfaceHex = "#141B3D",
-            primaryHex = "#F5A623",
-            accentHex = "#FFC65C",
-            onBackgroundHex = "#F4EFE6",
-            onSurfaceMutedHex = "#B8BEDD",
-            dockBackgroundHex = "#101736",
-            dockBorderHex = "#1C2450",
-            drawerBackgroundHex = "#0B1026",
-            indicatorActiveHex = "#F5A623",
-            indicatorInactiveHex = "#B8BEDD",
-            badgeSurfaceHex = "#1C2450",
-        ),
-        typography = ThemeTypography(
-            fontFamily = ThemeFontFamily.SYSTEM_SANS,
-            labelSizeSp = 12f,
-            labelWeight = ThemeFontWeight.MEDIUM,
-            labelLetterSpacingSp = 0.1f,
-            headerSizeSp = 21f,
-        ),
-        icons = ThemeIcons(
-            shape = IconShapeStyle.SQUIRCLE,
-            sizeDp = 56f,
-            tintMode = IconTintMode.ORIGINAL,
-            tintColorHex = "#F5A623",
-            tintAlpha = 0f,
-            containerBackgroundHex = "#1C2450",
-            containerBackgroundAlpha = 0.85f,
-            borderWidthDp = 0f,
-            borderColorHex = "#1C2450",
-        ),
-        labels = ThemeLabels(
-            showHomeLabels = true,
-            showDrawerLabels = true,
-            maxLines = 1,
-            shadowEnabled = true,
-            uppercase = false,
-        ),
-        dock = ThemeDock(
-            style = DockStyle.FLOATING_PILL,
-            cornerRadiusDp = 28f,
-            horizontalMarginDp = 16f,
-            verticalPaddingDp = 12f,
-            opacity = 0.80f,
-            showLabels = false,
-            borderWidthDp = 1f,
-        ),
-        grid = ThemeGrid(
-            columns = 4,
-            rows = 5,
-            horizontalSpacingDp = 16f,
-            verticalSpacingDp = 20f,
-            pageHorizontalPaddingDp = 18f,
-            pageTopPaddingDp = 12f,
-            pageBottomPaddingDp = 10f,
-            dockIconCount = 4,
-        ),
-        wallpaper = ThemeWallpaper(
-            useSystemWallpaper = true,
-            tintColorHex = "#0B1026",
-            tintAlpha = 0.55f,
-            homeBlurRadiusDp = 18f,
-            drawerBlurRadiusDp = 18f,
-        ),
-        pageLayout = ThemePageLayout(
-            indicatorStyle = PageIndicatorStyle.DOTS,
-            showHeaderClock = true,
-            pageCardCornerRadiusDp = 28f,
-            pageCardBackgroundAlpha = 0f,
+        searchBar = ThemeSearchBar(
+            style = SearchBarStyle.OUTLINED,
+            showOnPage1 = true,
+            cornerRadiusDp = 14f,
+            backgroundOpacity = 1.0f,
+            borderWidthDp = 2f,
         ),
     )
 

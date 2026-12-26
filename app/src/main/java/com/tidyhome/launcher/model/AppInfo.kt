@@ -88,5 +88,6 @@ data class LauncherSettings(
     val keepDockSeparateFromHome: Boolean = true,
     val showHomeActionBar: Boolean = true,
     val showMostUsedRow: Boolean = false,
+    val selectedBundledWallpaperId: String? = null,
     val defaultLauncherBannerDismissed: Boolean = false,
 )

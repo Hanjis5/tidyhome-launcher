@@ -26,9 +26,10 @@ data class LauncherTheme(
     val grid: ThemeGrid = ThemeGrid(),
     val wallpaper: ThemeWallpaper = ThemeWallpaper(),
     val pageLayout: ThemePageLayout = ThemePageLayout(),
+    val searchBar: ThemeSearchBar = ThemeSearchBar(),
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
         const val FILE_EXTENSION = ".tidytheme.json"
     }
 }
@@ -39,6 +40,7 @@ data class ThemeColors(
     val backgroundGradientEndHex: String = "#161E35",
     val surfaceHex: String = "#161E35",
     val primaryHex: String = "#818CF8",
+    val onPrimaryHex: String? = null,
     val accentHex: String = "#38BDF8",
     val onBackgroundHex: String = "#F1F5F9",
     val onSurfaceMutedHex: String = "#94A3B8",
@@ -152,6 +154,7 @@ data class ThemeWallpaper(
     val tintAlpha: Float = 0.42f,
     val homeBlurRadiusDp: Float = 0f,
     val drawerBlurRadiusDp: Float = 18f,
+    val recommendedWallpaperId: String? = null,
 )
 
 @Serializable
@@ -168,4 +171,22 @@ data class ThemePageLayout(
     val showHeaderClock: Boolean = true,
     val pageCardCornerRadiusDp: Float = 28f,
     val pageCardBackgroundAlpha: Float = 0.0f,
+)
+
+@Serializable
+enum class SearchBarStyle {
+    PILL,
+    ROUNDED,
+    OUTLINED,
+    MINIMAL,
+    HIDDEN,
+}
+
+@Serializable
+data class ThemeSearchBar(
+    val style: SearchBarStyle = SearchBarStyle.PILL,
+    val showOnPage1: Boolean = true,
+    val cornerRadiusDp: Float = 24f,
+    val backgroundOpacity: Float = 0.78f,
+    val borderWidthDp: Float = 1f,
 )
