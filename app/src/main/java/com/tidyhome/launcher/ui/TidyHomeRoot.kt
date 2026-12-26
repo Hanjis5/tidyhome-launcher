@@ -110,6 +110,8 @@ fun TidyHomeRoot(
                 showActionBar = state.settings.showHomeActionBar,
                 gapCount = state.gapCount,
                 homeResetSignal = state.homeResetSignal,
+                selectedBundledWallpaperId = state.settings.selectedBundledWallpaperId,
+                allAppsForSearch = state.sortedApps,
                 mostUsedApps = state.mostUsedApps,
                 widgetViewFactory = widgetViewFactory,
                 onAppClick = { viewModel.launchApp(it) },
@@ -154,11 +156,22 @@ fun TidyHomeRoot(
                     allThemes = state.allThemes,
                     bundledIds = bundledIds,
                     sampleApps = state.sortedApps,
+                    selectedBundledWallpaperId = state.settings.selectedBundledWallpaperId,
+                    onSelectBundledWallpaper = { viewModel.selectBundledWallpaper(it) },
                     onApplyTheme = { viewModel.applyTheme(it) },
                     onExportTheme = { viewModel.exportTheme(it) },
                     onImportThemeClick = onImportThemeClick,
                     onDeleteCustomTheme = { viewModel.deleteCustomTheme(it) },
                     onDismiss = { overlay = OverlayScreen.NONE },
+                )
+            }
+
+            state.pendingWallpaperOffer?.let { offeredWallpaper ->
+                com.tidyhome.launcher.ui.components.WallpaperOfferDialog(
+                    theme = state.activeTheme,
+                    wallpaper = offeredWallpaper,
+                    onAccept = { viewModel.acceptWallpaperOffer() },
+                    onDecline = { viewModel.declineWallpaperOffer() },
                 )
             }
 

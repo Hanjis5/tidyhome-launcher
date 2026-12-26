@@ -3,6 +3,7 @@ package com.tidyhome.launcher.ui.screens
 import android.appwidget.AppWidgetHostView
 import android.os.Build
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +44,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -51,10 +55,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.tidyhome.launcher.data.BundledWallpapers
 import com.tidyhome.launcher.domain.GridDimensions
 import com.tidyhome.launcher.domain.LayoutOrganizer
 import com.tidyhome.launcher.model.AppInfo
@@ -64,6 +71,7 @@ import com.tidyhome.launcher.model.LauncherTheme
 import com.tidyhome.launcher.model.WidgetPlacement
 import com.tidyhome.launcher.ui.components.AppIconTile
 import com.tidyhome.launcher.ui.components.DockBar
+import com.tidyhome.launcher.ui.components.Page1SearchBar
 import com.tidyhome.launcher.ui.components.PageIndicator
 import com.tidyhome.launcher.ui.theme.toComposeColor
 import com.tidyhome.launcher.ui.theme.toComposeFontFamily
@@ -84,6 +92,9 @@ fun HomeScreen(
     gapCount: Int,
     homeResetSignal: Int = 0,
     initialPage: Int = 0,
+    selectedBundledWallpaperId: String? = null,
+    allAppsForSearch: List<AppInfo> = emptyList(),
+    initialSearchQuery: String = "",
     mostUsedApps: List<AppInfo> = emptyList(),
     widgetViewFactory: ((WidgetPlacement) -> AppWidgetHostView?)? = null,
     onAppClick: (AppInfo) -> Unit,
@@ -108,15 +119,19 @@ fun HomeScreen(
     val primary = theme.colors.primaryHex.toComposeColor()
     val surface = theme.colors.surfaceHex.toComposeColor()
     val fontFamily = theme.typography.fontFamily.toComposeFontFamily()
+    var searchQuery by remember { mutableStateOf(initialSearchQuery) }
 
     val pageCount = layout.totalPages.coerceAtLeast(1)
     val safeInitial = initialPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { pageCount })
 
-    // Home button fix: pressing Home inside the launcher always returns to page 1 (index 0)
+    // Home button fix: pressing Home inside the launcher always returns to page 1 (index 0) and clears search
     LaunchedEffect(homeResetSignal) {
-        if (homeResetSignal > 0 && pagerState.currentPage != 0) {
-            pagerState.animateScrollToPage(0)
+        if (homeResetSignal > 0) {
+            searchQuery = ""
+            if (pagerState.currentPage != 0) {
+                pagerState.animateScrollToPage(0)
+            }
         }
     }
 
@@ -148,6 +163,15 @@ fun HomeScreen(
             .mapNotNull { appsByKey[it.componentKey] }
     }
 
+    val bundledWallpaper = remember(selectedBundledWallpaperId) {
+        BundledWallpapers.byId(selectedBundledWallpaperId)
+    }
+
+    val searchableApps = remember(allAppsForSearch, appsByKey) {
+        if (allAppsForSearch.isNotEmpty()) allAppsForSearch
+        else LayoutOrganizer.sortAppsAlphabetically(appsByKey.values.toList())
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -167,7 +191,7 @@ fun HomeScreen(
                 )
             },
     ) {
-        // Wallpaper backdrop tint or solid theme gradient
+        // Wallpaper backdrop: user-chosen bundled background > live system wallpaper > solid theme gradient
         val backdropModifier = Modifier
             .fillMaxSize()
             .then(
@@ -176,7 +200,19 @@ fun HomeScreen(
                 } else Modifier,
             )
 
-        if (theme.wallpaper.useSystemWallpaper) {
+        if (bundledWallpaper != null) {
+            Image(
+                painter = painterResource(id = bundledWallpaper.drawableRes),
+                contentDescription = bundledWallpaper.name,
+                contentScale = ContentScale.Crop,
+                modifier = backdropModifier,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(tintColor.copy(alpha = (theme.wallpaper.tintAlpha * 0.42f).coerceIn(0f, 0.55f))),
+            )
+        } else if (theme.wallpaper.useSystemWallpaper) {
             Box(
                 modifier = backdropModifier.background(
                     tintColor.copy(alpha = theme.wallpaper.tintAlpha.coerceIn(0f, 0.92f)),
@@ -353,6 +389,23 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            // Persistent on-device search bar on page 1 (styled by theme.searchBar)
+            if (pagerState.currentPage == 0) {
+                Page1SearchBar(
+                    theme = theme,
+                    query = searchQuery,
+                    allApps = searchableApps,
+                    onQueryChange = { searchQuery = it },
+                    onAppLaunch = { app ->
+                        searchQuery = ""
+                        onAppClick(app)
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = theme.grid.pageHorizontalPaddingDp.dp)
+                        .padding(bottom = 4.dp),
+                )
             }
 
             // Home Pages HorizontalPager

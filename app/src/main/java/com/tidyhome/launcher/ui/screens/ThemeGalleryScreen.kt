@@ -1,5 +1,6 @@
 package com.tidyhome.launcher.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,12 +50,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tidyhome.launcher.data.BundledWallpapers
 import com.tidyhome.launcher.model.AppInfo
 import com.tidyhome.launcher.model.IconTintMode
 import com.tidyhome.launcher.model.LauncherTheme
@@ -69,15 +75,19 @@ fun ThemeGalleryScreen(
     allThemes: List<LauncherTheme>,
     bundledIds: Set<String>,
     sampleApps: List<AppInfo>,
+    selectedBundledWallpaperId: String? = null,
+    onSelectBundledWallpaper: (String?) -> Unit = {},
     onApplyTheme: (LauncherTheme) -> Unit,
     onExportTheme: (LauncherTheme) -> Unit,
     onImportThemeClick: () -> Unit,
     onDeleteCustomTheme: (LauncherTheme) -> Unit,
     onDismiss: () -> Unit,
     initialPreviewTheme: LauncherTheme? = null,
+    initialTab: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var previewTheme by remember { mutableStateOf(initialPreviewTheme) }
+    var selectedTab by remember { mutableIntStateOf(initialTab) }
     val bg = activeTheme.colors.backgroundHex.toComposeColor()
     val surface = activeTheme.colors.surfaceHex.toComposeColor()
     val onBg = activeTheme.colors.onBackgroundHex.toComposeColor()
@@ -105,14 +115,15 @@ fun ThemeGalleryScreen(
             ) {
                 Column {
                     Text(
-                        text = "Theme Library",
+                        text = if (selectedTab == 0) "Theme Library" else "Backgrounds",
                         color = onBg,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily,
                     )
                     Text(
-                        text = "${allThemes.size} themes · shareable .tidytheme.json",
+                        text = if (selectedTab == 0) "${allThemes.size} themes · shareable .tidytheme.json"
+                        else "${BundledWallpapers.all.size} bundled · on-device only",
                         color = muted,
                         fontSize = 12.sp,
                         fontFamily = fontFamily,
@@ -163,32 +174,181 @@ fun ThemeGalleryScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Theme Grid
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+            // Segmented Tabs: Themes | Backgrounds
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(surface)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(allThemes, key = { it.id }) { theme ->
-                    val isActive = theme.id == activeTheme.id
-                    val isCustom = theme.id !in bundledIds
-                    ThemeCard(
-                        theme = theme,
-                        isActive = isActive,
-                        isCustom = isCustom,
-                        hostSurface = surface,
-                        hostText = onBg,
-                        hostMuted = muted,
-                        hostPrimary = primary,
-                        onPreview = { previewTheme = theme },
-                        onApply = { onApplyTheme(theme) },
+                listOf("Themes (${allThemes.size})", "Backgrounds (${BundledWallpapers.all.size})").forEachIndexed { idx, label ->
+                    val isSelected = selectedTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (isSelected) primary.copy(alpha = 0.22f) else Color.Transparent)
+                            .clickable { selectedTab = idx }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) primary else muted,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontFamily = fontFamily,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (selectedTab == 0) {
+                // Theme Grid
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(allThemes, key = { it.id }) { theme ->
+                        val isActive = theme.id == activeTheme.id
+                        val isCustom = theme.id !in bundledIds
+                        ThemeCard(
+                            theme = theme,
+                            isActive = isActive,
+                            isCustom = isCustom,
+                            hostSurface = surface,
+                            hostText = onBg,
+                            hostMuted = muted,
+                            hostPrimary = primary,
+                            onPreview = { previewTheme = theme },
+                            onApply = { onApplyTheme(theme) },
+                        )
+                    }
+                }
+            } else {
+                // Bundled Backgrounds Grid (plus System Wallpaper option)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(surface)
+                        .border(
+                            width = if (selectedBundledWallpaperId == null) 2.dp else 1.dp,
+                            color = if (selectedBundledWallpaperId == null) primary else muted.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .clickable { onSelectBundledWallpaper(null) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Wallpaper,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(20.dp),
                     )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Use phone's system wallpaper",
+                            color = onBg,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (selectedBundledWallpaperId == null) "Active · keeps your Pixel wallpaper untouched"
+                            else "Tap to switch back from bundled background",
+                            color = muted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (selectedBundledWallpaperId == null) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Active",
+                            tint = primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(BundledWallpapers.all, key = { it.id }) { wp ->
+                        val isActive = wp.id == selectedBundledWallpaperId
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(surface)
+                                .border(
+                                    width = if (isActive) 2.dp else 1.dp,
+                                    color = if (isActive) primary else muted.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(18.dp),
+                                )
+                                .clickable { onSelectBundledWallpaper(wp.id) }
+                                .padding(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(0.72f)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            ) {
+                                Image(
+                                    painter = painterResource(id = wp.drawableRes),
+                                    contentDescription = wp.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                if (isActive) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Active",
+                                        tint = primary,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .size(20.dp),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = wp.name,
+                                color = onBg,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = wp.category,
+                                color = muted,
+                                fontSize = 10.5.sp,
+                            )
+                        }
+                    }
                 }
             }
         }

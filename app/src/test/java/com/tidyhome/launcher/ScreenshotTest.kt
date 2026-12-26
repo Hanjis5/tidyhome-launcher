@@ -170,6 +170,71 @@ class ScreenshotTest {
     }
 
     @Test
+    fun theme_croissant_rover_with_wallpaper() {
+        val theme = BundledThemes.croissantRover
+        val layout = pinnedAndWidgetLayout()
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = layout,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    selectedBundledWallpaperId = "wp_croissant_rover",
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "3:40",
+                    dateTextOverride = "Sat, Dec 26",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun home_search_cal() {
+        val theme = BundledThemes.croissantRover
+        val layout = pinnedAndWidgetLayout()
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = layout,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    selectedBundledWallpaperId = "wp_croissant_rover",
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    initialSearchQuery = "cal",
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "3:40",
+                    dateTextOverride = "Sat, Dec 26",
+                )
+            }
+        }
+    }
+
+    @Test
     fun theme_high_contrast() {
         val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
         renderHome(BundledThemes.highContrast, compacted)
@@ -207,6 +272,28 @@ class ScreenshotTest {
                     onImportThemeClick = {},
                     onDeleteCustomTheme = {},
                     onDismiss = {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun backgrounds_gallery() {
+        val theme = BundledThemes.croissantRover
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                ThemeGalleryScreen(
+                    activeTheme = theme,
+                    allThemes = BundledThemes.all,
+                    bundledIds = BundledThemes.all.map { it.id }.toSet(),
+                    sampleApps = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    selectedBundledWallpaperId = "wp_croissant_rover",
+                    onApplyTheme = {},
+                    onExportTheme = {},
+                    onImportThemeClick = {},
+                    onDeleteCustomTheme = {},
+                    onDismiss = {},
+                    initialTab = 1,
                 )
             }
         }

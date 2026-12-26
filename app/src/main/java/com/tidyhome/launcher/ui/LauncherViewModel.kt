@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tidyhome.launcher.data.AppRepository
 import com.tidyhome.launcher.data.BundledThemes
+import com.tidyhome.launcher.data.BundledWallpaper
+import com.tidyhome.launcher.data.BundledWallpapers
 import com.tidyhome.launcher.data.LauncherStore
 import com.tidyhome.launcher.data.ThemeImportResult
 import com.tidyhome.launcher.data.ThemeSerializer
@@ -41,6 +43,7 @@ data class LauncherUiState(
     val customThemes: List<LauncherTheme> = emptyList(),
     val isDefaultLauncher: Boolean = false,
     val homeResetSignal: Int = 0,
+    val pendingWallpaperOffer: BundledWallpaper? = null,
 ) {
     val allThemes: List<LauncherTheme>
         get() = BundledThemes.all + customThemes
@@ -314,8 +317,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
             store.saveSettings(newSettings)
             store.saveLayout(reconciled)
-            _uiState.update { it.copy(settings = newSettings, layout = reconciled) }
+
+            // Offer, don't force: never silently overwrite the user's current wallpaper
+            val recommended = BundledWallpapers.byId(theme.wallpaper.recommendedWallpaperId)
+            val offer = if (recommended != null && recommended.id != current.settings.selectedBundledWallpaperId) {
+                recommended
+            } else null
+
+            _uiState.update {
+                it.copy(
+                    settings = newSettings,
+                    layout = reconciled,
+                    pendingWallpaperOffer = offer,
+                )
+            }
             _events.emit(LauncherEvent.Toast("Applied ${theme.name}"))
+        }
+    }
+
+    fun acceptWallpaperOffer() {
+        val offer = _uiState.value.pendingWallpaperOffer ?: return
+        _uiState.update { it.copy(pendingWallpaperOffer = null) }
+        selectBundledWallpaper(offer.id)
+    }
+
+    fun declineWallpaperOffer() {
+        _uiState.update { it.copy(pendingWallpaperOffer = null) }
+        viewModelScope.launch {
+            _events.emit(LauncherEvent.Toast("Kept your current wallpaper"))
+        }
+    }
+
+    fun selectBundledWallpaper(wallpaperId: String?) {
+        viewModelScope.launch {
+            val newSettings = _uiState.value.settings.copy(selectedBundledWallpaperId = wallpaperId)
+            store.saveSettings(newSettings)
+            _uiState.update { it.copy(settings = newSettings, pendingWallpaperOffer = null) }
+            val name = BundledWallpapers.byId(wallpaperId)?.name ?: "System wallpaper"
+            _events.emit(LauncherEvent.Toast("Background: $name"))
         }
     }
 
