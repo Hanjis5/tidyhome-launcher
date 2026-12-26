@@ -30,6 +30,7 @@ data class HomePlacement(
     val page: Int,
     val row: Int,
     val col: Int,
+    val isPinned: Boolean = false,
 )
 
 /**
@@ -45,12 +46,31 @@ data class DockItem(
 )
 
 /**
+ * A hosted Android AppWidget placed on a home screen page.
+ * Cells covered by [row, row+rowSpan) x [col, col+colSpan) stay reserved across Sort & Compact.
+ */
+@Serializable
+data class WidgetPlacement(
+    val appWidgetId: Int,
+    val packageName: String,
+    val providerClass: String,
+    val label: String,
+    val page: Int,
+    val row: Int,
+    val col: Int,
+    val colSpan: Int = 2,
+    val rowSpan: Int = 2,
+)
+
+/**
  * Persisted launcher layout across restarts and reboots.
  */
 @Serializable
 data class LauncherLayoutState(
     val placements: List<HomePlacement> = emptyList(),
     val dockItems: List<DockItem> = emptyList(),
+    val pinnedHomeKeys: List<String> = emptyList(),
+    val widgets: List<WidgetPlacement> = emptyList(),
     val totalPages: Int = 1,
     val lastCompactedEpochMs: Long = 0L,
 )
@@ -67,5 +87,6 @@ data class LauncherSettings(
     val autoCompactOnPackageChange: Boolean = true,
     val keepDockSeparateFromHome: Boolean = true,
     val showHomeActionBar: Boolean = true,
+    val showMostUsedRow: Boolean = false,
     val defaultLauncherBannerDismissed: Boolean = false,
 )

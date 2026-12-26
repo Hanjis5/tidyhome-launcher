@@ -4,6 +4,7 @@ import com.tidyhome.launcher.model.AppInfo
 import com.tidyhome.launcher.model.DockItem
 import com.tidyhome.launcher.model.HomePlacement
 import com.tidyhome.launcher.model.LauncherLayoutState
+import com.tidyhome.launcher.model.WidgetPlacement
 import java.text.Collator
 import java.util.Locale
 
@@ -25,8 +26,9 @@ data class CompactionResult(
 )
 
 /**
- * Pure domain logic for managing home page grids, dock pinning, dead-icon pruning,
- * and one-tap alphabetical sorting + gap-free page compaction.
+ * Pure domain logic for managing home page grids, sticky page-1 favorites,
+ * widget cell reservations, dock pinning, dead-icon pruning, and one-tap
+ * alphabetical sorting + gap-free page compaction.
  *
  * Kept Android-free so every edge case is directly unit-testable on the JVM.
  */
@@ -50,7 +52,6 @@ object LayoutOrganizer {
 
     /**
      * Builds a clean initial layout for first launch.
-     * Picks up to [grid.dockCount] apps for the dock, and lays out the rest (or all) A–Z.
      */
     fun createInitialLayout(
         installedApps: List<AppInfo>,
@@ -71,12 +72,19 @@ object LayoutOrganizer {
         val dockKeys = if (keepDockSeparate) dockItems.map { it.componentKey }.toSet() else emptySet()
         val homeCandidates = sortAppsAlphabetically(installedApps.filterNot { it.componentKey in dockKeys })
 
-        val placements = packSequentially(homeCandidates, grid)
-        val totalPages = computeTotalPages(placements)
+        val placements = packAroundReserved(
+            orderedApps = homeCandidates,
+            pinnedKeys = emptySet(),
+            widgets = emptyList(),
+            grid = grid,
+        )
+        val totalPages = computeTotalPages(placements, emptyList())
 
         return LauncherLayoutState(
             placements = placements,
             dockItems = dockItems,
+            pinnedHomeKeys = emptyList(),
+            widgets = emptyList(),
             totalPages = totalPages,
             lastCompactedEpochMs = nowMs,
         )
@@ -84,9 +92,11 @@ object LayoutOrganizer {
 
     /**
      * Reconciles a persisted layout against currently installed apps:
-     * - Removes dead/uninstalled icons from both home pages and dock
+     * - Removes dead/uninstalled icons from home pages, pinned favorites, and dock
+     * - Removes widgets belonging to uninstalled packages
      * - Refreshes labels in case an app was updated/renamed
-     * - Adds newly installed apps to the first open slot (or re-sorts & compacts if autoCompact is true)
+     * - Keeps sticky pinned apps at the top of page 1 in pin order and widgets in their reserved cells
+     * - Adds newly installed apps (or re-sorts & compacts around pins & widgets if autoCompact is true)
      */
     fun reconcile(
         current: LauncherLayoutState,
@@ -97,6 +107,7 @@ object LayoutOrganizer {
         nowMs: Long = System.currentTimeMillis(),
     ): LauncherLayoutState {
         val byKey = installedApps.associateBy { it.componentKey }
+        val installedPackages = installedApps.map { it.packageName }.toSet()
 
         // Keep surviving dock items in order and refresh labels
         val survivingDock = current.dockItems
@@ -110,13 +121,49 @@ object LayoutOrganizer {
 
         val dockKeys = if (keepDockSeparate) survivingDock.map { it.componentKey }.toSet() else emptySet()
 
-        // Keep surviving home placements, clamp out-of-bounds if grid shrank, refresh labels
+        // Keep surviving pinned favorites in exact pin order (excluding dock if separate)
+        val survivingPinnedKeys = current.pinnedHomeKeys
+            .distinct()
+            .filter { it in byKey && it !in dockKeys }
+        val pinnedKeySet = survivingPinnedKeys.toSet()
+
+        // Keep widgets whose package is still installed, clamped to current grid bounds
+        val survivingWidgets = current.widgets
+            .filter { it.packageName in installedPackages }
+            .map { clampWidgetToGrid(it, grid) }
+        val widgetOccupied = reservedWidgetCells(survivingWidgets, grid)
+
+        if (autoCompact) {
+            val pinnedApps = survivingPinnedKeys.map { byKey.getValue(it) }
+            val unpinnedApps = sortAppsAlphabetically(
+                installedApps.filter { it.componentKey !in dockKeys && it.componentKey !in pinnedKeySet },
+            )
+            val packed = packAroundReserved(
+                orderedApps = pinnedApps + unpinnedApps,
+                pinnedKeys = pinnedKeySet,
+                widgets = survivingWidgets,
+                grid = grid,
+            )
+            return LauncherLayoutState(
+                placements = packed,
+                dockItems = survivingDock,
+                pinnedHomeKeys = survivingPinnedKeys,
+                widgets = survivingWidgets,
+                totalPages = computeTotalPages(packed, survivingWidgets),
+                lastCompactedEpochMs = nowMs,
+            )
+        }
+
+        // Non-compact mode: preserve existing positions that still fit & don't overlap widgets
         val survivingHome = current.placements
             .filter { it.componentKey in byKey && it.componentKey !in dockKeys }
             .distinctBy { it.componentKey }
             .map { placement ->
                 val live = byKey.getValue(placement.componentKey)
-                placement.copy(label = live.label)
+                placement.copy(
+                    label = live.label,
+                    isPinned = placement.componentKey in pinnedKeySet,
+                )
             }
 
         val placedKeys = survivingHome.map { it.componentKey }.toSet()
@@ -124,25 +171,12 @@ object LayoutOrganizer {
             installedApps.filter { it.componentKey !in placedKeys && it.componentKey !in dockKeys },
         )
 
-        if (autoCompact) {
-            val allHomeApps = sortAppsAlphabetically(
-                installedApps.filterNot { it.componentKey in dockKeys },
-            )
-            val packed = packSequentially(allHomeApps, grid)
-            return LauncherLayoutState(
-                placements = packed,
-                dockItems = survivingDock,
-                totalPages = computeTotalPages(packed),
-                lastCompactedEpochMs = nowMs,
-            )
-        }
-
-        // Non-compact mode: preserve existing positions that still fit, place new apps into first free slots
-        val occupied = mutableSetOf<Triple<Int, Int, Int>>()
+        val occupied = widgetOccupied.toMutableSet()
         val kept = mutableListOf<HomePlacement>()
         val overflow = mutableListOf<AppInfo>()
 
-        for (p in survivingHome) {
+        // Always keep pinned items ahead if they overflow
+        for (p in survivingHome.sortedByDescending { it.isPinned }) {
             val coord = Triple(p.page, p.row, p.col)
             val inBounds = p.page >= 0 && p.row in 0 until grid.rows && p.col in 0 until grid.columns
             if (inBounds && occupied.add(coord)) {
@@ -153,23 +187,26 @@ object LayoutOrganizer {
         }
 
         val toPlace = overflow + newlyInstalled
-        val placedNew = placeIntoFirstOpenSlots(toPlace, occupied, grid)
+        val placedNew = placeIntoFirstOpenSlots(toPlace, pinnedKeySet, occupied, grid)
         val combined = kept + placedNew
 
         return LauncherLayoutState(
             placements = combined,
             dockItems = survivingDock,
-            totalPages = computeTotalPages(combined),
+            pinnedHomeKeys = survivingPinnedKeys,
+            widgets = survivingWidgets,
+            totalPages = computeTotalPages(combined, survivingWidgets),
             lastCompactedEpochMs = current.lastCompactedEpochMs,
         )
     }
 
     /**
      * One-tap Sort A–Z & Compact:
-     * - Eliminates any dead/uninstalled icons
-     * - Eliminates all empty gaps within and between pages
+     * - Eliminates any dead/uninstalled icons (and widgets for uninstalled apps)
+     * - Keeps sticky favorites pinned at the top of page 1 in exact pin order (exempt from sorting!)
+     * - Keeps widgets in their reserved cells
+     * - Sorts every remaining home screen icon alphabetically around pins and widgets with zero gaps
      * - Eliminates empty trailing and intermediate pages
-     * - Sorts every home screen icon alphabetically from Page 0 (row 0, col 0) onward
      */
     fun sortAndCompact(
         current: LauncherLayoutState,
@@ -179,8 +216,9 @@ object LayoutOrganizer {
         nowMs: Long = System.currentTimeMillis(),
     ): CompactionResult {
         val byKey = installedApps.associateBy { it.componentKey }
-        val pagesBefore = (current.placements.maxOfOrNull { it.page + 1 } ?: current.totalPages).coerceAtLeast(1)
-        val gapsBefore = countEmptyGaps(current.placements, grid, pagesBefore)
+        val installedPackages = installedApps.map { it.packageName }.toSet()
+        val pagesBefore = computeTotalPages(current.placements, current.widgets).coerceAtLeast(current.totalPages)
+        val gapsBefore = countEmptyGaps(current.placements, grid, pagesBefore, current.widgets)
 
         val survivingDock = current.dockItems
             .filter { it.componentKey in byKey }
@@ -193,14 +231,34 @@ object LayoutOrganizer {
         val deadHome = current.placements.count { it.componentKey !in byKey }
 
         val dockKeys = if (keepDockSeparate) survivingDock.map { it.componentKey }.toSet() else emptySet()
-        val homeApps = sortAppsAlphabetically(installedApps.filterNot { it.componentKey in dockKeys })
-        val packed = packSequentially(homeApps, grid)
-        val pagesAfter = computeTotalPages(packed)
+        val survivingPinnedKeys = current.pinnedHomeKeys
+            .distinct()
+            .filter { it in byKey && it !in dockKeys }
+        val pinnedKeySet = survivingPinnedKeys.toSet()
+
+        val survivingWidgets = current.widgets
+            .filter { it.packageName in installedPackages }
+            .map { clampWidgetToGrid(it, grid) }
+
+        val pinnedApps = survivingPinnedKeys.map { byKey.getValue(it) }
+        val unpinnedApps = sortAppsAlphabetically(
+            installedApps.filter { it.componentKey !in dockKeys && it.componentKey !in pinnedKeySet },
+        )
+
+        val packed = packAroundReserved(
+            orderedApps = pinnedApps + unpinnedApps,
+            pinnedKeys = pinnedKeySet,
+            widgets = survivingWidgets,
+            grid = grid,
+        )
+        val pagesAfter = computeTotalPages(packed, survivingWidgets)
 
         return CompactionResult(
             state = LauncherLayoutState(
                 placements = packed,
                 dockItems = survivingDock,
+                pinnedHomeKeys = survivingPinnedKeys,
+                widgets = survivingWidgets,
                 totalPages = pagesAfter,
                 lastCompactedEpochMs = nowMs,
             ),
@@ -209,6 +267,47 @@ object LayoutOrganizer {
             pagesBefore = pagesBefore,
             pagesAfter = pagesAfter,
         )
+    }
+
+    /**
+     * Pins or unpins an app as a sticky favorite at the top of page 1 (in pin order).
+     * Immediately repacks around pinned items and widgets so there are no gaps.
+     */
+    fun togglePinToPage1(
+        current: LauncherLayoutState,
+        app: AppInfo,
+        installedApps: List<AppInfo>,
+        grid: GridDimensions,
+        keepDockSeparate: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Pair<LauncherLayoutState, Boolean> {
+        val isCurrentlyPinned = app.componentKey in current.pinnedHomeKeys
+        val updatedPinned = if (isCurrentlyPinned) {
+            current.pinnedHomeKeys.filterNot { it == app.componentKey }
+        } else {
+            current.pinnedHomeKeys + app.componentKey
+        }
+        val updatedDock = if (!isCurrentlyPinned && keepDockSeparate) {
+            current.dockItems
+                .filterNot { it.componentKey == app.componentKey }
+                .sortedBy { it.slot }
+                .mapIndexed { idx, item -> item.copy(slot = idx) }
+        } else {
+            current.dockItems
+        }
+
+        val withUpdatedPins = current.copy(
+            pinnedHomeKeys = updatedPinned,
+            dockItems = updatedDock,
+        )
+        val compacted = sortAndCompact(
+            current = withUpdatedPins,
+            installedApps = installedApps,
+            grid = grid,
+            keepDockSeparate = keepDockSeparate,
+            nowMs = nowMs,
+        )
+        return compacted.state to !isCurrentlyPinned
     }
 
     /**
@@ -226,66 +325,146 @@ object LayoutOrganizer {
                 .filterNot { it.componentKey == app.componentKey }
                 .sortedBy { it.slot }
                 .mapIndexed { idx, item -> item.copy(slot = idx) }
-            val occupied = current.placements.map { Triple(it.page, it.row, it.col) }.toMutableSet()
+            val occupied = reservedWidgetCells(current.widgets, grid).toMutableSet()
+            occupied.addAll(current.placements.map { Triple(it.page, it.row, it.col) })
             val newPlacement = if (current.placements.none { it.componentKey == app.componentKey }) {
-                placeIntoFirstOpenSlots(listOf(app), occupied, grid)
+                placeIntoFirstOpenSlots(listOf(app), current.pinnedHomeKeys.toSet(), occupied, grid)
             } else emptyList()
             val placements = current.placements + newPlacement
             current.copy(
                 dockItems = remainingDock,
                 placements = placements,
-                totalPages = computeTotalPages(placements),
+                totalPages = computeTotalPages(placements, current.widgets),
             )
         } else {
-            val nextSlot = current.dockItems.size
-            if (nextSlot >= grid.dockCount) {
-                // Replace the last dock slot if full so user action always has clear effect
-                val trimmed = current.dockItems.sortedBy { it.slot }.dropLast(1)
-                val updatedDock = (trimmed + DockItem(app.componentKey, app.packageName, app.activityName, app.label, trimmed.size))
-                    .mapIndexed { idx, item -> item.copy(slot = idx) }
-                val placements = if (keepDockSeparate) {
-                    current.placements.filterNot { it.componentKey == app.componentKey }
-                } else current.placements
-                current.copy(
-                    dockItems = updatedDock,
-                    placements = placements,
-                    totalPages = computeTotalPages(placements),
-                )
+            val updatedPinnedHome = if (keepDockSeparate) {
+                current.pinnedHomeKeys.filterNot { it == app.componentKey }
+            } else current.pinnedHomeKeys
+
+            val trimmed = if (current.dockItems.size >= grid.dockCount) {
+                current.dockItems.sortedBy { it.slot }.dropLast(1)
             } else {
-                val updatedDock = current.dockItems + DockItem(
-                    componentKey = app.componentKey,
-                    packageName = app.packageName,
-                    activityName = app.activityName,
-                    label = app.label,
-                    slot = nextSlot,
-                )
-                val placements = if (keepDockSeparate) {
-                    current.placements.filterNot { it.componentKey == app.componentKey }
-                } else current.placements
-                current.copy(
-                    dockItems = updatedDock,
-                    placements = placements,
-                    totalPages = computeTotalPages(placements),
-                )
+                current.dockItems.sortedBy { it.slot }
             }
+            val updatedDock = (trimmed + DockItem(app.componentKey, app.packageName, app.activityName, app.label, trimmed.size))
+                .mapIndexed { idx, item -> item.copy(slot = idx) }
+            val placements = if (keepDockSeparate) {
+                current.placements.filterNot { it.componentKey == app.componentKey }
+            } else current.placements
+            current.copy(
+                dockItems = updatedDock,
+                pinnedHomeKeys = updatedPinnedHome,
+                placements = placements,
+                totalPages = computeTotalPages(placements, current.widgets),
+            )
         }
     }
 
     /**
+     * Finds the first available (row, col) on the preferred page (or a later page) that fits [colSpan] x [rowSpan].
+     */
+    fun addWidget(
+        current: LauncherLayoutState,
+        installedApps: List<AppInfo>,
+        widget: WidgetPlacement,
+        grid: GridDimensions,
+        keepDockSeparate: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LauncherLayoutState {
+        val clamped = clampWidgetToGrid(widget, grid)
+        val placed = findWidgetSlot(
+            preferredPage = clamped.page.coerceAtLeast(0),
+            preferredRow = clamped.row.coerceIn(0, grid.rows - 1),
+            preferredCol = clamped.col.coerceIn(0, grid.columns - 1),
+            colSpan = clamped.colSpan,
+            rowSpan = clamped.rowSpan,
+            existingWidgets = current.widgets,
+            grid = grid,
+        )
+        val newWidget = clamped.copy(page = placed.first, row = placed.second, col = placed.third)
+        val updatedWidgets = current.widgets.filterNot { it.appWidgetId == newWidget.appWidgetId } + newWidget
+        return sortAndCompact(
+            current = current.copy(widgets = updatedWidgets),
+            installedApps = installedApps,
+            grid = grid,
+            keepDockSeparate = keepDockSeparate,
+            nowMs = nowMs,
+        ).state
+    }
+
+    /**
+     * Resizes an existing widget (clamped to grid bounds) and repacks icons cleanly around it.
+     */
+    fun resizeWidget(
+        current: LauncherLayoutState,
+        installedApps: List<AppInfo>,
+        appWidgetId: Int,
+        newColSpan: Int,
+        newRowSpan: Int,
+        grid: GridDimensions,
+        keepDockSeparate: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LauncherLayoutState {
+        val target = current.widgets.firstOrNull { it.appWidgetId == appWidgetId } ?: return current
+        val colSpan = newColSpan.coerceIn(1, grid.columns)
+        val rowSpan = newRowSpan.coerceIn(1, grid.rows)
+        val col = target.col.coerceIn(0, (grid.columns - colSpan).coerceAtLeast(0))
+        val row = target.row.coerceIn(0, (grid.rows - rowSpan).coerceAtLeast(0))
+        val updated = target.copy(col = col, row = row, colSpan = colSpan, rowSpan = rowSpan)
+        val others = current.widgets.filterNot { it.appWidgetId == appWidgetId }
+        val conflict = reservedWidgetCells(others, grid).intersect(reservedWidgetCells(listOf(updated), grid)).isNotEmpty()
+        val finalWidget = if (conflict) {
+            val slot = findWidgetSlot(target.page, row, col, colSpan, rowSpan, others, grid)
+            updated.copy(page = slot.first, row = slot.second, col = slot.third)
+        } else updated
+        return sortAndCompact(
+            current = current.copy(widgets = others + finalWidget),
+            installedApps = installedApps,
+            grid = grid,
+            keepDockSeparate = keepDockSeparate,
+            nowMs = nowMs,
+        ).state
+    }
+
+    fun removeWidget(
+        current: LauncherLayoutState,
+        installedApps: List<AppInfo>,
+        appWidgetId: Int,
+        grid: GridDimensions,
+        keepDockSeparate: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LauncherLayoutState {
+        val updatedWidgets = current.widgets.filterNot { it.appWidgetId == appWidgetId }
+        return sortAndCompact(
+            current = current.copy(widgets = updatedWidgets),
+            installedApps = installedApps,
+            grid = grid,
+            keepDockSeparate = keepDockSeparate,
+            nowMs = nowMs,
+        ).state
+    }
+
+    /**
      * Counts empty slots strictly preceding the last occupied slot across all pages,
-     * plus any completely empty trailing pages beyond total needed.
+     * ignoring widget-occupied cells so widgets never trigger false "gap" counts.
      */
     fun countEmptyGaps(
         placements: List<HomePlacement>,
         grid: GridDimensions,
-        declaredPages: Int = computeTotalPages(placements),
+        declaredPages: Int = computeTotalPages(placements, emptyList()),
+        widgets: List<WidgetPlacement> = emptyList(),
     ): Int {
-        if (placements.isEmpty()) return 0
+        if (placements.isEmpty() && widgets.isEmpty()) return 0
         val cellsPerPage = grid.cellsPerPage
-        val occupiedIndices = placements.mapNotNull { p ->
-            if (p.page < 0 || p.row !in 0 until grid.rows || p.col !in 0 until grid.columns) null
-            else p.page * cellsPerPage + p.row * grid.columns + p.col
-        }.toSet()
+        val occupiedIndices = mutableSetOf<Int>()
+        for (p in placements) {
+            if (p.page >= 0 && p.row in 0 until grid.rows && p.col in 0 until grid.columns) {
+                occupiedIndices.add(p.page * cellsPerPage + p.row * grid.columns + p.col)
+            }
+        }
+        for ((page, row, col) in reservedWidgetCells(widgets, grid)) {
+            occupiedIndices.add(page * cellsPerPage + row * grid.columns + col)
+        }
         if (occupiedIndices.isEmpty()) return 0
         val lastIndex = occupiedIndices.max()
         val gapsBeforeLast = (0..lastIndex).count { it !in occupiedIndices }
@@ -294,30 +473,93 @@ object LayoutOrganizer {
         return gapsBeforeLast + extraEmptyPages * cellsPerPage
     }
 
-    fun computeTotalPages(placements: List<HomePlacement>): Int =
-        (placements.maxOfOrNull { it.page + 1 } ?: 1).coerceAtLeast(1)
-
-    private fun packSequentially(apps: List<AppInfo>, grid: GridDimensions): List<HomePlacement> {
-        val cellsPerPage = grid.cellsPerPage
-        return apps.mapIndexed { index, app ->
-            val page = index / cellsPerPage
-            val slotInPage = index % cellsPerPage
-            val row = slotInPage / grid.columns
-            val col = slotInPage % grid.columns
-            HomePlacement(
-                componentKey = app.componentKey,
-                packageName = app.packageName,
-                activityName = app.activityName,
-                label = app.label,
-                page = page,
-                row = row,
-                col = col,
-            )
+    fun reservedWidgetCells(
+        widgets: List<WidgetPlacement>,
+        grid: GridDimensions,
+    ): Set<Triple<Int, Int, Int>> {
+        val cells = mutableSetOf<Triple<Int, Int, Int>>()
+        for (w in widgets) {
+            val maxRow = (w.row + w.rowSpan).coerceAtMost(grid.rows)
+            val maxCol = (w.col + w.colSpan).coerceAtMost(grid.columns)
+            for (r in w.row.coerceAtLeast(0) until maxRow) {
+                for (c in w.col.coerceAtLeast(0) until maxCol) {
+                    cells.add(Triple(w.page.coerceAtLeast(0), r, c))
+                }
+            }
         }
+        return cells
+    }
+
+    fun computeTotalPages(
+        placements: List<HomePlacement>,
+        widgets: List<WidgetPlacement> = emptyList(),
+    ): Int {
+        val appPages = placements.maxOfOrNull { it.page + 1 } ?: 1
+        val widgetPages = widgets.maxOfOrNull { it.page + 1 } ?: 1
+        return maxOf(appPages, widgetPages, 1)
+    }
+
+    private fun clampWidgetToGrid(widget: WidgetPlacement, grid: GridDimensions): WidgetPlacement {
+        val colSpan = widget.colSpan.coerceIn(1, grid.columns)
+        val rowSpan = widget.rowSpan.coerceIn(1, grid.rows)
+        val col = widget.col.coerceIn(0, (grid.columns - colSpan).coerceAtLeast(0))
+        val row = widget.row.coerceIn(0, (grid.rows - rowSpan).coerceAtLeast(0))
+        return widget.copy(
+            page = widget.page.coerceAtLeast(0),
+            row = row,
+            col = col,
+            colSpan = colSpan,
+            rowSpan = rowSpan,
+        )
+    }
+
+    private fun findWidgetSlot(
+        preferredPage: Int,
+        preferredRow: Int,
+        preferredCol: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        existingWidgets: List<WidgetPlacement>,
+        grid: GridDimensions,
+    ): Triple<Int, Int, Int> {
+        val occupied = reservedWidgetCells(existingWidgets, grid)
+        fun fits(page: Int, row: Int, col: Int): Boolean {
+            if (row + rowSpan > grid.rows || col + colSpan > grid.columns) return false
+            for (r in row until row + rowSpan) {
+                for (c in col until col + colSpan) {
+                    if (Triple(page, r, c) in occupied) return false
+                }
+            }
+            return true
+        }
+        val clampedRow = preferredRow.coerceIn(0, (grid.rows - rowSpan).coerceAtLeast(0))
+        val clampedCol = preferredCol.coerceIn(0, (grid.columns - colSpan).coerceAtLeast(0))
+        if (fits(preferredPage, clampedRow, clampedCol)) {
+            return Triple(preferredPage, clampedRow, clampedCol)
+        }
+        for (page in preferredPage..preferredPage + 6) {
+            for (r in 0..(grid.rows - rowSpan).coerceAtLeast(0)) {
+                for (c in 0..(grid.columns - colSpan).coerceAtLeast(0)) {
+                    if (fits(page, r, c)) return Triple(page, r, c)
+                }
+            }
+        }
+        return Triple(preferredPage + 1, 0, 0)
+    }
+
+    private fun packAroundReserved(
+        orderedApps: List<AppInfo>,
+        pinnedKeys: Set<String>,
+        widgets: List<WidgetPlacement>,
+        grid: GridDimensions,
+    ): List<HomePlacement> {
+        val occupied = reservedWidgetCells(widgets, grid).toMutableSet()
+        return placeIntoFirstOpenSlots(orderedApps, pinnedKeys, occupied, grid)
     }
 
     private fun placeIntoFirstOpenSlots(
         apps: List<AppInfo>,
+        pinnedKeys: Set<String>,
         occupied: MutableSet<Triple<Int, Int, Int>>,
         grid: GridDimensions,
     ): List<HomePlacement> {
@@ -346,6 +588,7 @@ object LayoutOrganizer {
                     page = page,
                     row = row,
                     col = col,
+                    isPinned = app.componentKey in pinnedKeys,
                 ),
             )
         }
