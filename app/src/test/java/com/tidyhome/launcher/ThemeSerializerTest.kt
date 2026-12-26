@@ -11,7 +11,7 @@ class ThemeSerializerTest {
 
     @Test
     fun allBundledThemes_areValidAndRoundTripCleanly() {
-        assertTrue("Expected at least 8 bundled themes", BundledThemes.all.size >= 8)
+        assertTrue("Expected at least 9 bundled themes", BundledThemes.all.size >= 9)
 
         for (theme in BundledThemes.all) {
             val encoded = ThemeSerializer.encode(theme)

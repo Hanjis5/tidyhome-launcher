@@ -165,6 +165,11 @@ class ScreenshotTest {
     }
 
     @Test
+    fun theme_croissant_rover() {
+        renderHome(BundledThemes.croissantRover, pinnedAndWidgetLayout())
+    }
+
+    @Test
     fun theme_high_contrast() {
         val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
         renderHome(BundledThemes.highContrast, compacted)
