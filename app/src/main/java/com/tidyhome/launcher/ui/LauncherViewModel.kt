@@ -9,12 +9,14 @@ import com.tidyhome.launcher.data.BundledThemes
 import com.tidyhome.launcher.data.LauncherStore
 import com.tidyhome.launcher.data.ThemeImportResult
 import com.tidyhome.launcher.data.ThemeSerializer
+import com.tidyhome.launcher.data.UsageStatsHelper
 import com.tidyhome.launcher.domain.GridDimensions
 import com.tidyhome.launcher.domain.LayoutOrganizer
 import com.tidyhome.launcher.model.AppInfo
 import com.tidyhome.launcher.model.LauncherLayoutState
 import com.tidyhome.launcher.model.LauncherSettings
 import com.tidyhome.launcher.model.LauncherTheme
+import com.tidyhome.launcher.model.WidgetPlacement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,10 +34,13 @@ data class LauncherUiState(
     val installedApps: List<AppInfo> = emptyList(),
     val sortedApps: List<AppInfo> = emptyList(),
     val appsByKey: Map<String, AppInfo> = emptyMap(),
+    val mostUsedApps: List<AppInfo> = emptyList(),
+    val hasUsageAccess: Boolean = false,
     val layout: LauncherLayoutState = LauncherLayoutState(),
     val settings: LauncherSettings = LauncherSettings(),
     val customThemes: List<LauncherTheme> = emptyList(),
     val isDefaultLauncher: Boolean = false,
+    val homeResetSignal: Int = 0,
 ) {
     val allThemes: List<LauncherTheme>
         get() = BundledThemes.all + customThemes
@@ -51,12 +56,18 @@ data class LauncherUiState(
         )
 
     val gapCount: Int
-        get() = LayoutOrganizer.countEmptyGaps(layout.placements, effectiveGrid, layout.totalPages)
+        get() = LayoutOrganizer.countEmptyGaps(
+            placements = layout.placements,
+            grid = effectiveGrid,
+            declaredPages = layout.totalPages,
+            widgets = layout.widgets,
+        )
 }
 
 sealed class LauncherEvent {
     data class Toast(val message: String) : LauncherEvent()
     data class ShareThemeFile(val file: File, val themeName: String) : LauncherEvent()
+    data class DeleteAppWidgetId(val appWidgetId: Int) : LauncherEvent()
 }
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -73,12 +84,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshAll(initialLoad = true)
     }
 
+    fun onHomeButtonPressed() {
+        _uiState.update { it.copy(homeResetSignal = it.homeResetSignal + 1) }
+    }
+
     fun refreshAll(changedPackage: String? = null, initialLoad: Boolean = false) {
         viewModelScope.launch {
             if (changedPackage != null) {
                 appRepository.clearIconCacheForPackage(changedPackage)
             }
 
+            val context = getApplication<Application>()
             val settings = if (initialLoad) store.loadSettings() else _uiState.value.settings
             val customThemes = if (initialLoad) store.loadCustomThemes() else _uiState.value.customThemes
             val persistedLayout = if (initialLoad) store.loadLayout() else _uiState.value.layout
@@ -86,6 +102,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val apps = appRepository.loadLaunchableApps()
             val sortedApps = LayoutOrganizer.sortAppsAlphabetically(apps)
             val appsByKey = apps.associateBy { it.componentKey }
+            val hasUsageAccess = UsageStatsHelper.hasUsageAccess(context)
+            val mostUsed = if (settings.showMostUsedRow && hasUsageAccess) {
+                withContext(Dispatchers.IO) {
+                    UsageStatsHelper.getMostUsedApps(context, apps, limit = 4)
+                }
+            } else emptyList()
 
             val allThemes = BundledThemes.all + customThemes
             val activeTheme = allThemes.firstOrNull { it.id == settings.activeThemeId } ?: BundledThemes.obsidianDark
@@ -95,7 +117,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 dockCount = (settings.dockIconCountOverride ?: activeTheme.grid.dockIconCount).coerceIn(0, 6),
             )
 
-            val reconciledLayout = if (persistedLayout == null || (persistedLayout.placements.isEmpty() && persistedLayout.dockItems.isEmpty())) {
+            val reconciledLayout = if (persistedLayout == null || (persistedLayout.placements.isEmpty() && persistedLayout.dockItems.isEmpty() && persistedLayout.widgets.isEmpty())) {
                 LayoutOrganizer.createInitialLayout(
                     installedApps = apps,
                     grid = grid,
@@ -122,6 +144,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     installedApps = apps,
                     sortedApps = sortedApps,
                     appsByKey = appsByKey,
+                    mostUsedApps = mostUsed,
+                    hasUsageAccess = hasUsageAccess,
                     layout = reconciledLayout,
                     settings = settings,
                     customThemes = customThemes,
@@ -155,6 +179,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun isPinnedToDock(app: AppInfo): Boolean =
         _uiState.value.layout.dockItems.any { it.componentKey == app.componentKey }
 
+    fun isPinnedToPage1(app: AppInfo): Boolean =
+        app.componentKey in _uiState.value.layout.pinnedHomeKeys
+
+    fun togglePinToPage1(app: AppInfo) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val (updated, nowPinned) = LayoutOrganizer.togglePinToPage1(
+                current = state.layout,
+                app = app,
+                installedApps = state.installedApps,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+            val msg = if (nowPinned) "${app.label}: pinned to top of page 1" else "${app.label}: unpinned"
+            _events.emit(LauncherEvent.Toast(msg))
+        }
+    }
+
     fun toggleDockPin(app: AppInfo) {
         viewModelScope.launch {
             val state = _uiState.value
@@ -168,6 +212,56 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(layout = updated) }
             val action = if (updated.dockItems.any { it.componentKey == app.componentKey }) "Pinned to dock" else "Unpinned from dock"
             _events.emit(LauncherEvent.Toast("${app.label}: $action"))
+        }
+    }
+
+    fun addWidget(widget: WidgetPlacement) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val updated = LayoutOrganizer.addWidget(
+                current = state.layout,
+                installedApps = state.installedApps,
+                widget = widget,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+            _events.emit(LauncherEvent.Toast("Added widget \"${widget.label}\""))
+        }
+    }
+
+    fun resizeWidget(appWidgetId: Int, newColSpan: Int, newRowSpan: Int) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val updated = LayoutOrganizer.resizeWidget(
+                current = state.layout,
+                installedApps = state.installedApps,
+                appWidgetId = appWidgetId,
+                newColSpan = newColSpan,
+                newRowSpan = newRowSpan,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+        }
+    }
+
+    fun removeWidget(appWidgetId: Int) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val updated = LayoutOrganizer.removeWidget(
+                current = state.layout,
+                installedApps = state.installedApps,
+                appWidgetId = appWidgetId,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+            _events.emit(LauncherEvent.DeleteAppWidgetId(appWidgetId))
+            _events.emit(LauncherEvent.Toast("Widget removed"))
         }
     }
 
@@ -187,6 +281,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 append("Sorted A–Z · ")
                 append("${result.pagesAfter} page")
                 if (result.pagesAfter != 1) append("s")
+                if (result.state.pinnedHomeKeys.isNotEmpty()) {
+                    append(" · ${result.state.pinnedHomeKeys.size} pinned kept")
+                }
                 if (result.emptyGapsClosed > 0) {
                     append(" · closed ${result.emptyGapsClosed} gap")
                     if (result.emptyGapsClosed != 1) append("s")
@@ -225,6 +322,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun updateSettings(newSettings: LauncherSettings) {
         viewModelScope.launch {
             val current = _uiState.value
+            val context = getApplication<Application>()
             val theme = current.activeTheme
             val newGrid = GridDimensions(
                 columns = (newSettings.gridColumnsOverride ?: theme.grid.columns).coerceIn(3, 6),
@@ -238,9 +336,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 autoCompact = newSettings.autoCompactOnPackageChange,
                 keepDockSeparate = newSettings.keepDockSeparateFromHome,
             )
+            val hasUsageAccess = UsageStatsHelper.hasUsageAccess(context)
+            val mostUsed = if (newSettings.showMostUsedRow && hasUsageAccess) {
+                withContext(Dispatchers.IO) {
+                    UsageStatsHelper.getMostUsedApps(context, current.installedApps, limit = 4)
+                }
+            } else emptyList()
+
             store.saveSettings(newSettings)
             store.saveLayout(reconciled)
-            _uiState.update { it.copy(settings = newSettings, layout = reconciled) }
+            _uiState.update {
+                it.copy(
+                    settings = newSettings,
+                    layout = reconciled,
+                    hasUsageAccess = hasUsageAccess,
+                    mostUsedApps = mostUsed,
+                )
+            }
         }
     }
 

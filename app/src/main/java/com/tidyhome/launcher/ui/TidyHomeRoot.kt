@@ -1,18 +1,24 @@
 package com.tidyhome.launcher.ui
 
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetProviderInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -29,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tidyhome.launcher.data.BundledThemes
 import com.tidyhome.launcher.model.AppInfo
+import com.tidyhome.launcher.model.WidgetPlacement
+import com.tidyhome.launcher.ui.components.WidgetPickerDialog
+import com.tidyhome.launcher.ui.components.WidgetProviderOption
 import com.tidyhome.launcher.ui.screens.AppDrawerSheet
 import com.tidyhome.launcher.ui.screens.HomeScreen
 import com.tidyhome.launcher.ui.screens.SettingsSheet
@@ -45,28 +54,48 @@ private enum class OverlayScreen {
 @Composable
 fun TidyHomeRoot(
     viewModel: LauncherViewModel,
+    widgetProviders: List<AppWidgetProviderInfo>,
+    widgetViewFactory: (WidgetPlacement) -> AppWidgetHostView?,
+    onBindWidgetRequested: (option: WidgetProviderOption, page: Int, row: Int, col: Int) -> Unit,
     onRequestDefaultLauncher: () -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onImportThemeClick: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf(OverlayScreen.NONE) }
     var selectedAppForMenu by remember { mutableStateOf<AppInfo?>(null) }
+    var selectedWidgetForMenu by remember { mutableStateOf<WidgetPlacement?>(null) }
+    var widgetPickerTarget by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val bundledIds = remember { BundledThemes.all.map { it.id }.toSet() }
+
+    // Home button fix: close drawer, galleries, settings, and dialogs whenever Home is pressed
+    LaunchedEffect(state.homeResetSignal) {
+        if (state.homeResetSignal > 0) {
+            overlay = OverlayScreen.NONE
+            selectedAppForMenu = null
+            selectedWidgetForMenu = null
+            widgetPickerTarget = null
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is LauncherEvent.Toast -> snackbarHostState.showSnackbar(event.message)
-                is LauncherEvent.ShareThemeFile -> Unit // Handled by Activity
+                is LauncherEvent.ShareThemeFile,
+                is LauncherEvent.DeleteAppWidgetId,
+                -> Unit // Handled by MainActivity
             }
         }
     }
 
-    // Back gesture returns from Drawer/Themes/Settings to Home (and swallows back on Home)
-    BackHandler(enabled = overlay != OverlayScreen.NONE) {
-        overlay = OverlayScreen.NONE
+    BackHandler(enabled = overlay != OverlayScreen.NONE || widgetPickerTarget != null) {
+        when {
+            widgetPickerTarget != null -> widgetPickerTarget = null
+            else -> overlay = OverlayScreen.NONE
+        }
     }
 
     TidyHomeTheme(theme = state.activeTheme) {
@@ -80,8 +109,15 @@ fun TidyHomeRoot(
                 showDefaultBanner = !state.settings.defaultLauncherBannerDismissed,
                 showActionBar = state.settings.showHomeActionBar,
                 gapCount = state.gapCount,
+                homeResetSignal = state.homeResetSignal,
+                mostUsedApps = state.mostUsedApps,
+                widgetViewFactory = widgetViewFactory,
                 onAppClick = { viewModel.launchApp(it) },
                 onAppLongClick = { selectedAppForMenu = it },
+                onEmptyCellLongClick = { page, row, col ->
+                    widgetPickerTarget = Triple(page, row, col)
+                },
+                onWidgetManageClick = { selectedWidgetForMenu = it },
                 onOpenDrawer = { overlay = OverlayScreen.DRAWER },
                 onSortAndCompact = { viewModel.sortAndCompact() },
                 onOpenThemes = { overlay = OverlayScreen.THEMES },
@@ -136,12 +172,17 @@ fun TidyHomeRoot(
                     settings = state.settings,
                     grid = state.effectiveGrid,
                     isDefaultLauncher = state.isDefaultLauncher,
+                    hasUsageAccess = state.hasUsageAccess,
+                    pinnedCount = state.layout.pinnedHomeKeys.size,
+                    widgetCount = state.layout.widgets.size,
                     appCount = state.installedApps.size,
                     pageCount = state.layout.totalPages,
                     gapCount = state.gapCount,
                     onRequestDefaultLauncher = onRequestDefaultLauncher,
+                    onRequestUsageAccess = onRequestUsageAccess,
                     onUpdateSettings = { viewModel.updateSettings(it) },
                     onSortAndCompact = { viewModel.sortAndCompact() },
+                    onOpenWidgetPicker = { widgetPickerTarget = Triple(0, 0, 0) },
                     onOpenThemes = { overlay = OverlayScreen.THEMES },
                     onDismiss = { overlay = OverlayScreen.NONE },
                 )
@@ -154,49 +195,144 @@ fun TidyHomeRoot(
                     .padding(bottom = 104.dp, start = 16.dp, end = 16.dp),
             )
 
+            // Widget Picker Dialog
+            widgetPickerTarget?.let { (page, row, col) ->
+                WidgetPickerDialog(
+                    theme = state.activeTheme,
+                    providers = widgetProviders,
+                    maxColumns = state.effectiveGrid.columns,
+                    maxRows = state.effectiveGrid.rows,
+                    onPickWidget = { option ->
+                        widgetPickerTarget = null
+                        onBindWidgetRequested(option, page, row, col)
+                    },
+                    onDismiss = { widgetPickerTarget = null },
+                )
+            }
+
+            // Widget Resize / Remove Dialog
+            selectedWidgetForMenu?.let { widget ->
+                val grid = state.effectiveGrid
+                AlertDialog(
+                    onDismissRequest = { selectedWidgetForMenu = null },
+                    title = { Text(widget.label) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Size: ${widget.colSpan}×${widget.rowSpan} (page ${widget.page + 1})")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val next = (widget.colSpan - 1).coerceAtLeast(1)
+                                        viewModel.resizeWidget(widget.appWidgetId, next, widget.rowSpan)
+                                        selectedWidgetForMenu = widget.copy(colSpan = next)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Width −") }
+                                OutlinedButton(
+                                    onClick = {
+                                        val next = (widget.colSpan + 1).coerceAtMost(grid.columns)
+                                        viewModel.resizeWidget(widget.appWidgetId, next, widget.rowSpan)
+                                        selectedWidgetForMenu = widget.copy(colSpan = next)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Width +") }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val next = (widget.rowSpan - 1).coerceAtLeast(1)
+                                        viewModel.resizeWidget(widget.appWidgetId, widget.colSpan, next)
+                                        selectedWidgetForMenu = widget.copy(rowSpan = next)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Height −") }
+                                OutlinedButton(
+                                    onClick = {
+                                        val next = (widget.rowSpan + 1).coerceAtMost(grid.rows)
+                                        viewModel.resizeWidget(widget.appWidgetId, widget.colSpan, next)
+                                        selectedWidgetForMenu = widget.copy(rowSpan = next)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Height +") }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { selectedWidgetForMenu = null }) {
+                            Text("Done")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                viewModel.removeWidget(widget.appWidgetId)
+                                selectedWidgetForMenu = null
+                            },
+                        ) {
+                            Text("Remove")
+                        }
+                    },
+                )
+            }
+
             // Long-press app action dialog
             selectedAppForMenu?.let { app ->
-                val pinned = viewModel.isPinnedToDock(app)
+                val pinnedDock = viewModel.isPinnedToDock(app)
+                val pinnedHome = viewModel.isPinnedToPage1(app)
                 AlertDialog(
                     onDismissRequest = { selectedAppForMenu = null },
                     title = { Text(app.label) },
                     text = {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(app.packageName)
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(if (pinned) "Currently pinned to dock." else "Tap an action below.")
+                            TextButton(
+                                onClick = {
+                                    viewModel.togglePinToPage1(app)
+                                    selectedAppForMenu = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (pinnedHome) "Unpin from page 1" else "Pin to page 1")
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.toggleDockPin(app)
+                                    selectedAppForMenu = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (pinnedDock) "Unpin from dock" else "Pin to dock")
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.openAppInfo(app)
+                                    selectedAppForMenu = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("App Info")
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.requestUninstall(app)
+                                    selectedAppForMenu = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Uninstall")
+                            }
                         }
                     },
                     confirmButton = {
-                        TextButton(
-                            onClick = {
-                                viewModel.toggleDockPin(app)
-                                selectedAppForMenu = null
-                            },
-                        ) {
-                            Text(if (pinned) "Unpin from Dock" else "Pin to Dock")
-                        }
-                    },
-                    dismissButton = {
-                        Box {
-                            Column(horizontalAlignment = Alignment.End) {
-                                TextButton(
-                                    onClick = {
-                                        viewModel.openAppInfo(app)
-                                        selectedAppForMenu = null
-                                    },
-                                ) {
-                                    Text("App Info")
-                                }
-                                TextButton(
-                                    onClick = {
-                                        viewModel.requestUninstall(app)
-                                        selectedAppForMenu = null
-                                    },
-                                ) {
-                                    Text("Uninstall")
-                                }
-                            }
+                        TextButton(onClick = { selectedAppForMenu = null }) {
+                            Text("Close")
                         }
                     },
                 )

@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -50,6 +54,7 @@ fun AppIconTile(
     theme: LauncherTheme,
     showLabel: Boolean,
     iconSizeOverride: Dp? = null,
+    isPinned: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -57,6 +62,7 @@ fun AppIconTile(
     val iconShape = theme.icons.shape.toComposeShape()
     val iconSize = iconSizeOverride ?: theme.icons.sizeDp.dp
     val tintColor = theme.icons.tintColorHex.toComposeColor()
+    val primaryColor = theme.colors.primaryHex.toComposeColor()
     val containerBg = theme.icons.containerBackgroundHex.toComposeColor()
         .copy(alpha = theme.icons.containerBackgroundAlpha.coerceIn(0f, 1f))
     val borderColor = theme.icons.borderColorHex.toComposeColor()
@@ -79,83 +85,103 @@ fun AppIconTile(
             .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(iconSize)
-                .clip(iconShape)
-                .background(containerBg)
-                .then(
-                    if (theme.icons.borderWidthDp > 0f) {
-                        Modifier.border(
-                            width = theme.icons.borderWidthDp.dp,
-                            color = borderColor.copy(alpha = 0.7f),
-                            shape = iconShape,
+        Box(modifier = Modifier.size(iconSize)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(iconShape)
+                    .background(containerBg)
+                    .then(
+                        if (theme.icons.borderWidthDp > 0f) {
+                            Modifier.border(
+                                width = theme.icons.borderWidthDp.dp,
+                                color = borderColor.copy(alpha = 0.7f),
+                                shape = iconShape,
+                            )
+                        } else Modifier,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (app.icon != null && !app.icon.isRecycled) {
+                    Image(
+                        bitmap = app.icon.asImageBitmap(),
+                        contentDescription = app.label,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        colorFilter = colorFilter,
+                    )
+                } else {
+                    val baseColor = Color(app.accentColorArgb)
+                    val endColor = Color(
+                        red = (baseColor.red * 0.65f).coerceIn(0f, 1f),
+                        green = (baseColor.green * 0.65f).coerceIn(0f, 1f),
+                        blue = (baseColor.blue * 0.92f).coerceIn(0f, 1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            tintColor.copy(alpha = 0.28f),
+                                            tintColor.copy(alpha = 0.14f),
+                                        ),
+                                    )
+                                } else {
+                                    Brush.linearGradient(listOf(baseColor, endColor))
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val initials = app.label
+                            .split(" ")
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .joinToString("") { it.take(1).uppercase(Locale.getDefault()) }
+                            .ifBlank { "?" }
+                        Text(
+                            text = initials,
+                            color = if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) tintColor else Color.White,
+                            fontSize = (iconSize.value * 0.34f).sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = fontFamily,
                         )
-                    } else Modifier,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (app.icon != null && !app.icon.isRecycled) {
-                Image(
-                    bitmap = app.icon.asImageBitmap(),
-                    contentDescription = app.label,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    colorFilter = colorFilter,
-                )
-            } else {
-                // Clean deterministic fallback glyph (also used in headless screenshot tests)
-                val baseColor = Color(app.accentColorArgb)
-                val endColor = Color(
-                    red = (baseColor.red * 0.65f).coerceIn(0f, 1f),
-                    green = (baseColor.green * 0.65f).coerceIn(0f, 1f),
-                    blue = (baseColor.blue * 0.92f).coerceIn(0f, 1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) {
-                                Brush.linearGradient(
-                                    listOf(
-                                        tintColor.copy(alpha = 0.28f),
-                                        tintColor.copy(alpha = 0.14f),
-                                    ),
-                                )
-                            } else {
-                                Brush.linearGradient(listOf(baseColor, endColor))
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val initials = app.label
-                        .split(" ")
-                        .filter { it.isNotBlank() }
-                        .take(2)
-                        .joinToString("") { it.take(1).uppercase(Locale.getDefault()) }
-                        .ifBlank { "?" }
-                    Text(
-                        text = initials,
-                        color = if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) tintColor else Color.White,
-                        fontSize = (iconSize.value * 0.34f).sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = fontFamily,
+                    }
+                }
+
+                // Optional wash/tint overlay driven by theme schema
+                if (theme.icons.tintMode != IconTintMode.ORIGINAL && theme.icons.tintAlpha > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                tintColor.copy(
+                                    alpha = (theme.icons.tintAlpha * if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) 0.22f else 1f)
+                                        .coerceIn(0f, 0.55f),
+                                ),
+                            ),
                     )
                 }
             }
 
-            // Optional wash/tint overlay driven by theme schema
-            if (theme.icons.tintMode != IconTintMode.ORIGINAL && theme.icons.tintAlpha > 0f) {
+            if (isPinned) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            tintColor.copy(
-                                alpha = (theme.icons.tintAlpha * if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) 0.22f else 1f)
-                                    .coerceIn(0f, 0.55f),
-                            ),
-                        ),
-                )
+                        .align(Alignment.TopEnd)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(primaryColor)
+                        .border(1.dp, if (theme.isDark) Color(0xFF0A0F1D) else Color.White, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = "Pinned to page 1",
+                        tint = if (theme.isDark) Color(0xFF0A0F1D) else Color.White,
+                        modifier = Modifier.size(10.dp),
+                    )
+                }
             }
         }
 

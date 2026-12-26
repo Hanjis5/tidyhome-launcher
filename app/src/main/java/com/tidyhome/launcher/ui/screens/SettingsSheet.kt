@@ -29,9 +29,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,12 +56,17 @@ fun SettingsSheet(
     settings: LauncherSettings,
     grid: GridDimensions,
     isDefaultLauncher: Boolean,
+    hasUsageAccess: Boolean,
+    pinnedCount: Int,
+    widgetCount: Int,
     appCount: Int,
     pageCount: Int,
     gapCount: Int,
     onRequestDefaultLauncher: () -> Unit,
+    onRequestUsageAccess: () -> Unit,
     onUpdateSettings: (LauncherSettings) -> Unit,
     onSortAndCompact: () -> Unit,
+    onOpenWidgetPicker: () -> Unit,
     onOpenThemes: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -156,7 +163,7 @@ fun SettingsSheet(
                 }
             }
 
-            // Layout summary + Sort & Compact action
+            // Layout summary + Sort & Compact + Add Widget
             SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
                 Text(
                     text = "Home Screen Organizer",
@@ -166,32 +173,53 @@ fun SettingsSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "$appCount apps · $pageCount page(s) · $gapCount empty gap(s) · Grid ${grid.columns}×${grid.rows}",
+                    text = "$appCount apps · $pinnedCount pinned · $widgetCount widget(s) · $pageCount page(s) · $gapCount gap(s)",
                     color = muted,
                     fontSize = 12.sp,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onSortAndCompact,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = primary,
-                        contentColor = if (theme.isDark) Color(0xFF0A0F1D) else Color.White,
-                    ),
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SortByAlpha,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sort A–Z & Compact Now", fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = onSortAndCompact,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primary,
+                            contentColor = if (theme.isDark) Color(0xFF0A0F1D) else Color.White,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SortByAlpha,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Sort & Compact", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenWidgetPicker()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Widgets,
+                            contentDescription = null,
+                            tint = onBg,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text("Widget", color = onBg, fontSize = 12.5.sp)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
                 ToggleRow(
                     title = "Auto-compact on install / uninstall",
-                    subtitle = "Automatically keep pages gap-free and A–Z sorted when apps change",
+                    subtitle = "Keeps pinned favorites & widgets fixed while sorting remaining apps A–Z",
                     checked = settings.autoCompactOnPackageChange,
                     onBg = onBg,
                     muted = muted,
@@ -215,6 +243,31 @@ fun SettingsSheet(
                     muted = muted,
                     onCheckedChange = { onUpdateSettings(settings.copy(showHomeActionBar = it)) },
                 )
+            }
+
+            // Optional Most-Used row (Usage Access)
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                ToggleRow(
+                    title = "Show Most-Used row (optional)",
+                    subtitle = if (hasUsageAccess) {
+                        "Usage Access granted · computed strictly on-device"
+                    } else {
+                        "Optional: grant Usage Access to show a compact row of frequent apps above the dock"
+                    },
+                    checked = settings.showMostUsedRow,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = { onUpdateSettings(settings.copy(showMostUsedRow = it)) },
+                )
+                if (settings.showMostUsedRow && !hasUsageAccess) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onRequestUsageAccess,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Grant Usage Access in Settings", color = primary, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             // Grid Overrides
@@ -287,7 +340,7 @@ fun SettingsSheet(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Open gallery to preview, apply, import, or share themes",
+                            text = "8 bundled themes · preview, apply, import, or share",
                             color = muted,
                             fontSize = 12.sp,
                         )
@@ -313,7 +366,7 @@ fun SettingsSheet(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "TidyHome requests no internet permission, collects no analytics, and shows no ads.",
+                            text = "TidyHome requests no INTERNET permission, collects no analytics, and shows no ads.",
                             color = muted,
                             fontSize = 11.5.sp,
                         )

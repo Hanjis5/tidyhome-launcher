@@ -1,12 +1,16 @@
 package com.tidyhome.launcher.ui.screens
 
+import android.appwidget.AppWidgetHostView
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -31,10 +36,13 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,11 +54,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.tidyhome.launcher.domain.GridDimensions
+import com.tidyhome.launcher.domain.LayoutOrganizer
 import com.tidyhome.launcher.model.AppInfo
 import com.tidyhome.launcher.model.HomePlacement
 import com.tidyhome.launcher.model.LauncherLayoutState
 import com.tidyhome.launcher.model.LauncherTheme
+import com.tidyhome.launcher.model.WidgetPlacement
 import com.tidyhome.launcher.ui.components.AppIconTile
 import com.tidyhome.launcher.ui.components.DockBar
 import com.tidyhome.launcher.ui.components.PageIndicator
@@ -60,6 +71,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     theme: LauncherTheme,
@@ -70,8 +82,14 @@ fun HomeScreen(
     showDefaultBanner: Boolean,
     showActionBar: Boolean,
     gapCount: Int,
+    homeResetSignal: Int = 0,
+    initialPage: Int = 0,
+    mostUsedApps: List<AppInfo> = emptyList(),
+    widgetViewFactory: ((WidgetPlacement) -> AppWidgetHostView?)? = null,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
+    onEmptyCellLongClick: (page: Int, row: Int, col: Int) -> Unit = { _, _, _ -> },
+    onWidgetManageClick: (WidgetPlacement) -> Unit = {},
     onOpenDrawer: () -> Unit,
     onSortAndCompact: () -> Unit,
     onOpenThemes: () -> Unit,
@@ -92,7 +110,15 @@ fun HomeScreen(
     val fontFamily = theme.typography.fontFamily.toComposeFontFamily()
 
     val pageCount = layout.totalPages.coerceAtLeast(1)
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pageCount })
+    val safeInitial = initialPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { pageCount })
+
+    // Home button fix: pressing Home inside the launcher always returns to page 1 (index 0)
+    LaunchedEffect(homeResetSignal) {
+        if (homeResetSignal > 0 && pagerState.currentPage != 0) {
+            pagerState.animateScrollToPage(0)
+        }
+    }
 
     val now = remember { LocalDateTime.now() }
     val clockText = clockTextOverride ?: remember(now) {
@@ -106,6 +132,14 @@ fun HomeScreen(
         layout.placements
             .groupBy { it.page }
             .mapValues { (_, list) -> list.associateBy { it.row to it.col } }
+    }
+
+    val widgetsByPage: Map<Int, List<WidgetPlacement>> = remember(layout.widgets) {
+        layout.widgets.groupBy { it.page }
+    }
+
+    val reservedCells = remember(layout.widgets, grid) {
+        LayoutOrganizer.reservedWidgetCells(layout.widgets, grid)
     }
 
     val dockApps = remember(layout.dockItems, appsByKey) {
@@ -248,7 +282,6 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            // One-tap Sort A–Z & Compact pill
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
@@ -330,9 +363,10 @@ fun HomeScreen(
                     .fillMaxWidth(),
             ) { pageIndex ->
                 val pageMap = placementsByPage[pageIndex].orEmpty()
+                val pageWidgets = widgetsByPage[pageIndex].orEmpty()
                 val cardShape = RoundedCornerShape(theme.pageLayout.pageCardCornerRadiusDp.dp)
 
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
@@ -350,30 +384,49 @@ fun HomeScreen(
                             vertical = if (theme.pageLayout.pageCardBackgroundAlpha > 0f) 8.dp else 0.dp,
                         ),
                 ) {
+                    val hSpace = theme.grid.horizontalSpacingDp.dp
+                    val vSpace = theme.grid.verticalSpacingDp.dp
+                    val cellW = (maxWidth - hSpace * (grid.columns - 1)) / grid.columns
+                    val cellH = (maxHeight - vSpace * (grid.rows - 1)) / grid.rows
+
+                    // Layer 1: App icons + long-pressable empty slots (to add widgets)
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(theme.grid.verticalSpacingDp.dp),
+                        verticalArrangement = Arrangement.spacedBy(vSpace),
                     ) {
                         for (row in 0 until grid.rows) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(theme.grid.horizontalSpacingDp.dp),
+                                horizontalArrangement = Arrangement.spacedBy(hSpace),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 for (col in 0 until grid.columns) {
+                                    val isWidgetCell = Triple(pageIndex, row, col) in reservedCells
                                     val placement = pageMap[row to col]
                                     val app = placement?.let { appsByKey[it.componentKey] }
+
                                     Box(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .then(
+                                                if (!isWidgetCell && app == null) {
+                                                    Modifier.combinedClickable(
+                                                        onClick = {},
+                                                        onLongClick = { onEmptyCellLongClick(pageIndex, row, col) },
+                                                    )
+                                                } else Modifier,
+                                            ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (app != null) {
+                                        if (!isWidgetCell && app != null && placement != null) {
                                             AppIconTile(
                                                 app = app,
                                                 theme = theme,
                                                 showLabel = theme.labels.showHomeLabels,
+                                                isPinned = placement.isPinned,
                                                 onClick = { onAppClick(app) },
                                                 onLongClick = { onAppLongClick(app) },
                                             )
@@ -382,6 +435,122 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Layer 2: Hosted AppWidgets spanning their reserved cells
+                    pageWidgets.forEach { widget ->
+                        val wWidth = cellW * widget.colSpan + hSpace * (widget.colSpan - 1)
+                        val wHeight = cellH * widget.rowSpan + vSpace * (widget.rowSpan - 1)
+                        val offsetX = (cellW + hSpace) * widget.col
+                        val offsetY = (cellH + vSpace) * widget.row
+                        val widgetShape = RoundedCornerShape(20.dp)
+
+                        Box(
+                            modifier = Modifier
+                                .offset(x = offsetX, y = offsetY)
+                                .width(wWidth)
+                                .height(wHeight)
+                                .clip(widgetShape)
+                                .background(surface.copy(alpha = 0.72f))
+                                .border(1.dp, onBg.copy(alpha = 0.16f), widgetShape),
+                        ) {
+                            val hostView = remember(widget.appWidgetId, widgetViewFactory) {
+                                widgetViewFactory?.invoke(widget)
+                            }
+                            if (hostView != null) {
+                                AndroidView(
+                                    factory = { hostView },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                // Clean placeholder card when rendered without a live Android AppWidgetHost (e.g. Paparazzi)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Widgets,
+                                            contentDescription = null,
+                                            tint = primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = widget.label,
+                                            color = onBg,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = fontFamily,
+                                        )
+                                    }
+                                    Text(
+                                        text = "${widget.colSpan}×${widget.rowSpan} widget · cells reserved",
+                                        color = muted,
+                                        fontSize = 11.sp,
+                                        fontFamily = fontFamily,
+                                    )
+                                }
+                            }
+
+                            // Subtle top-right manage button for Resize / Remove
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(surface.copy(alpha = 0.82f))
+                                    .border(1.dp, onBg.copy(alpha = 0.18f), CircleShape)
+                                    .clickable { onWidgetManageClick(widget) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = "Manage widget",
+                                    tint = onBg,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Optional Most-Used row (only shown when enabled & Usage Access granted & data available)
+            if (mostUsedApps.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(surface.copy(alpha = 0.52f))
+                        .border(1.dp, onBg.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    Text(
+                        text = "MOST",
+                        color = muted,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                    mostUsedApps.take(4).forEach { app ->
+                        AppIconTile(
+                            app = app,
+                            theme = theme,
+                            showLabel = false,
+                            iconSizeOverride = 36.dp,
+                            onClick = { onAppClick(app) },
+                            onLongClick = { onAppLongClick(app) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }

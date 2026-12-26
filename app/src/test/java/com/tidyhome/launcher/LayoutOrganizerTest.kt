@@ -130,4 +130,84 @@ class LayoutOrganizerTest {
         assertEquals(0, reconciled.dockItems.first().slot)
         assertEquals(listOf("Maps"), reconciled.placements.map { it.label })
     }
+
+    @Test
+    fun sortAndCompact_keepsPinnedFavoritesAtTopOfPage1InPinOrderWithNoGaps() {
+        val apps = listOf(
+            app("alpha", "Alpha"),
+            app("zebra", "Zebra"),
+            app("beta", "Beta"),
+            app("notes", "Notes"),
+            app("maps", "Maps"),
+            app("delta", "Delta"),
+        )
+        var layout = LayoutOrganizer.createInitialLayout(apps, grid4x5, keepDockSeparate = false)
+
+        // Pin 3 apps in non-alphabetical order: Zebra, Notes, Maps
+        layout = LayoutOrganizer.togglePinToPage1(layout, apps[1], apps, grid4x5, keepDockSeparate = false).first
+        layout = LayoutOrganizer.togglePinToPage1(layout, apps[3], apps, grid4x5, keepDockSeparate = false).first
+        layout = LayoutOrganizer.togglePinToPage1(layout, apps[4], apps, grid4x5, keepDockSeparate = false).first
+
+        val compacted = LayoutOrganizer.sortAndCompact(layout, apps, grid4x5, keepDockSeparate = false)
+        val ordered = compacted.state.placements.map { it.label }
+
+        assertEquals(listOf("Zebra", "Notes", "Maps", "Alpha", "Beta", "Delta"), ordered)
+        assertTrue(compacted.state.placements.take(3).all { it.isPinned && it.page == 0 })
+        assertTrue(compacted.state.placements.drop(3).none { it.isPinned })
+        assertEquals(0, LayoutOrganizer.countEmptyGaps(compacted.state.placements, grid4x5, compacted.state.totalPages))
+    }
+
+    @Test
+    fun sortAndCompact_reservesWidgetCellsAndFlowsPinsAndAppsAroundThem() {
+        val apps = listOf(
+            app("alpha", "Alpha"),
+            app("zebra", "Zebra"),
+            app("beta", "Beta"),
+            app("gamma", "Gamma"),
+            app("delta", "Delta"),
+        )
+        val initial = LayoutOrganizer.createInitialLayout(apps, grid4x5, keepDockSeparate = false)
+        val pinned = LayoutOrganizer.togglePinToPage1(initial, apps[1], apps, grid4x5, keepDockSeparate = false).first
+
+        // Place a 2x2 widget at top-left (page 0, row 0, col 0)
+        val widget = com.tidyhome.launcher.model.WidgetPlacement(
+            appWidgetId = 77,
+            packageName = "com.example.alpha",
+            providerClass = "ClockWidget",
+            label = "Clock Widget",
+            page = 0,
+            row = 0,
+            col = 0,
+            colSpan = 2,
+            rowSpan = 2,
+        )
+        val withWidget = LayoutOrganizer.addWidget(pinned, apps, widget, grid4x5, keepDockSeparate = false)
+
+        // Pinned "Zebra" should skip the 2x2 widget cells and land at (page=0, row=0, col=2)
+        val zebraPlacement = withWidget.placements.first { it.label == "Zebra" }
+        assertEquals(0, zebraPlacement.page)
+        assertEquals(0, zebraPlacement.row)
+        assertEquals(2, zebraPlacement.col)
+        assertTrue(zebraPlacement.isPinned)
+
+        // No icon overlaps any widget cell
+        val reserved = LayoutOrganizer.reservedWidgetCells(withWidget.widgets, grid4x5)
+        assertTrue(withWidget.placements.none { Triple(it.page, it.row, it.col) in reserved })
+
+        // Gap count ignores widget cells
+        assertEquals(0, LayoutOrganizer.countEmptyGaps(withWidget.placements, grid4x5, withWidget.totalPages, withWidget.widgets))
+
+        // Resize widget to 4x1 and confirm no overlaps & still 0 gaps
+        val resized = LayoutOrganizer.resizeWidget(withWidget, apps, 77, 4, 1, grid4x5, keepDockSeparate = false)
+        assertEquals(4, resized.widgets.first().colSpan)
+        assertEquals(1, resized.widgets.first().rowSpan)
+        assertEquals(0, LayoutOrganizer.countEmptyGaps(resized.placements, grid4x5, resized.totalPages, resized.widgets))
+
+        // Remove widget and confirm Zebra returns to (0, 0)
+        val removed = LayoutOrganizer.removeWidget(resized, apps, 77, grid4x5, keepDockSeparate = false)
+        assertTrue(removed.widgets.isEmpty())
+        val zebraAfter = removed.placements.first { it.label == "Zebra" }
+        assertEquals(0, zebraAfter.row)
+        assertEquals(0, zebraAfter.col)
+    }
 }

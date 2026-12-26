@@ -9,6 +9,7 @@ import com.tidyhome.launcher.model.AppInfo
 import com.tidyhome.launcher.model.DockItem
 import com.tidyhome.launcher.model.HomePlacement
 import com.tidyhome.launcher.model.LauncherLayoutState
+import com.tidyhome.launcher.model.WidgetPlacement
 import com.tidyhome.launcher.ui.screens.AppDrawerSheet
 import com.tidyhome.launcher.ui.screens.HomeScreen
 import com.tidyhome.launcher.ui.screens.ThemeGalleryScreen
@@ -18,7 +19,7 @@ import org.junit.Test
 
 /**
  * Renders real Jetpack Compose UI screenshots on the JVM via Paparazzi (layoutlib)
- * for Home, App Drawer, Theme Gallery, and Before/After Sort & Compact.
+ * for Home, Pinned Favorites + Widget, 4 new bundled themes, App Drawer, and Theme Gallery.
  */
 class ScreenshotTest {
 
@@ -60,7 +61,6 @@ class ScreenshotTest {
     private val homeAppsOnly = sampleApps.filterNot { app -> dockItems.any { it.componentKey == app.componentKey } }
 
     private fun messyLayout(): LauncherLayoutState {
-        // Deliberately unsorted with 8 empty gaps across 2 pages
         val placements = listOf(
             HomePlacement(homeAppsOnly[0].componentKey, homeAppsOnly[0].packageName, "Main", homeAppsOnly[0].label, 0, 0, 0),
             HomePlacement(homeAppsOnly[1].componentKey, homeAppsOnly[1].packageName, "Main", homeAppsOnly[1].label, 0, 0, 2),
@@ -78,23 +78,43 @@ class ScreenshotTest {
         return LauncherLayoutState(placements = placements, dockItems = dockItems, totalPages = 2)
     }
 
-    @Test
-    fun home_before_sort_and_compact() {
-        val messy = messyLayout()
-        val theme = BundledThemes.obsidianDark.copy(
-            wallpaper = BundledThemes.obsidianDark.wallpaper.copy(useSystemWallpaper = false),
+    private fun pinnedAndWidgetLayout(): LauncherLayoutState {
+        var layout = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        // Pin 3 non-alphabetical favorites to top of page 1: YouTube, Spotify, Notes
+        val youtube = sampleApps.first { it.label == "YouTube" }
+        val spotify = sampleApps.first { it.label == "Spotify" }
+        val notes = sampleApps.first { it.label == "Notes" }
+        layout = LayoutOrganizer.togglePinToPage1(layout, youtube, sampleApps, grid, keepDockSeparate = true).first
+        layout = LayoutOrganizer.togglePinToPage1(layout, spotify, sampleApps, grid, keepDockSeparate = true).first
+        layout = LayoutOrganizer.togglePinToPage1(layout, notes, sampleApps, grid, keepDockSeparate = true).first
+
+        val widget = WidgetPlacement(
+            appWidgetId = 101,
+            packageName = "com.google.android.apps.weather",
+            providerClass = "WeatherWidget",
+            label = "Weather & Forecast",
+            page = 0,
+            row = 3,
+            col = 0,
+            colSpan = 4,
+            rowSpan = 2,
         )
+        return LayoutOrganizer.addWidget(layout, sampleApps, widget, grid, keepDockSeparate = true)
+    }
+
+    private fun renderHome(theme: com.tidyhome.launcher.model.LauncherTheme, layout: LauncherLayoutState) {
+        val solidTheme = theme.copy(wallpaper = theme.wallpaper.copy(useSystemWallpaper = false))
         paparazzi.snapshot {
-            TidyHomeTheme(theme) {
+            TidyHomeTheme(solidTheme) {
                 HomeScreen(
-                    theme = theme,
-                    layout = messy,
+                    theme = solidTheme,
+                    layout = layout,
                     grid = grid,
                     appsByKey = appsByKey,
                     isDefaultLauncher = true,
                     showDefaultBanner = false,
                     showActionBar = true,
-                    gapCount = LayoutOrganizer.countEmptyGaps(messy.placements, grid, messy.totalPages),
+                    gapCount = LayoutOrganizer.countEmptyGaps(layout.placements, grid, layout.totalPages, layout.widgets),
                     onAppClick = {},
                     onAppLongClick = {},
                     onOpenDrawer = {},
@@ -103,83 +123,51 @@ class ScreenshotTest {
                     onOpenSettings = {},
                     onRequestDefaultLauncher = {},
                     onDismissDefaultBanner = {},
-                    clockTextOverride = "1:49",
+                    clockTextOverride = "3:14",
                     dateTextOverride = "Sat, Dec 26",
                 )
             }
         }
+    }
+
+    @Test
+    fun home_before_sort_and_compact() {
+        renderHome(BundledThemes.obsidianDark, messyLayout())
     }
 
     @Test
     fun home_after_sort_and_compact() {
-        val compacted = LayoutOrganizer.sortAndCompact(
-            current = messyLayout(),
-            installedApps = sampleApps,
-            grid = grid,
-            keepDockSeparate = true,
-        ).state
-        val theme = BundledThemes.obsidianDark.copy(
-            wallpaper = BundledThemes.obsidianDark.wallpaper.copy(useSystemWallpaper = false),
-        )
-        paparazzi.snapshot {
-            TidyHomeTheme(theme) {
-                HomeScreen(
-                    theme = theme,
-                    layout = compacted,
-                    grid = grid,
-                    appsByKey = appsByKey,
-                    isDefaultLauncher = true,
-                    showDefaultBanner = false,
-                    showActionBar = true,
-                    gapCount = 0,
-                    onAppClick = {},
-                    onAppLongClick = {},
-                    onOpenDrawer = {},
-                    onSortAndCompact = {},
-                    onOpenThemes = {},
-                    onOpenSettings = {},
-                    onRequestDefaultLauncher = {},
-                    onDismissDefaultBanner = {},
-                    clockTextOverride = "1:49",
-                    dateTextOverride = "Sat, Dec 26",
-                )
-            }
-        }
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        renderHome(BundledThemes.obsidianDark, compacted)
     }
 
     @Test
-    fun home_chroma_pop_theme() {
-        val compacted = LayoutOrganizer.sortAndCompact(
-            current = messyLayout(),
-            installedApps = sampleApps,
-            grid = grid,
-            keepDockSeparate = true,
-        ).state
-        val theme = BundledThemes.chromaPop
-        paparazzi.snapshot {
-            TidyHomeTheme(theme) {
-                HomeScreen(
-                    theme = theme,
-                    layout = compacted,
-                    grid = grid,
-                    appsByKey = appsByKey,
-                    isDefaultLauncher = true,
-                    showDefaultBanner = false,
-                    showActionBar = true,
-                    gapCount = 0,
-                    onAppClick = {},
-                    onAppLongClick = {},
-                    onOpenDrawer = {},
-                    onSortAndCompact = {},
-                    onOpenThemes = {},
-                    onOpenSettings = {},
-                    onRequestDefaultLauncher = {},
-                    onDismissDefaultBanner = {},
-                    clockTextOverride = "1:49",
-                    dateTextOverride = "Sat, Dec 26",
-                )
-            }
-        }
+    fun home_pinned_favorites_and_widget() {
+        renderHome(BundledThemes.obsidianDark, pinnedAndWidgetLayout())
+    }
+
+    @Test
+    fun theme_sunset_glow() {
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        renderHome(BundledThemes.sunsetGlow, compacted)
+    }
+
+    @Test
+    fun theme_deep_forest() {
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        renderHome(BundledThemes.deepForest, compacted)
+    }
+
+    @Test
+    fun theme_retro_pixel() {
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        renderHome(BundledThemes.retroPixel, compacted)
+    }
+
+    @Test
+    fun theme_high_contrast() {
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        renderHome(BundledThemes.highContrast, compacted)
     }
 
     @Test
