@@ -69,6 +69,7 @@ fun TidyHomeRoot(
     onRequestAccessibilitySettings: () -> Unit = {},
     onDoubleTapLock: () -> Unit = {},
     onSwipeDownNotifications: () -> Unit = {},
+    onWebSearch: (String) -> Unit = {},
     onImportThemeClick: () -> Unit,
     onImportBackupClick: () -> Unit = {},
 ) {
@@ -150,6 +151,7 @@ fun TidyHomeRoot(
                 widgetViewFactory = widgetViewFactory,
                 onAppClick = { viewModel.launchApp(it) },
                 onAppLongClick = { selectedAppForMenu = it },
+                onWebSearch = onWebSearch,
                 onFolderClick = { selectedFolder = it },
                 onEmptyCellLongClick = { page, row, col ->
                     widgetPickerTarget = Triple(page, row, col)

@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
                 onRequestAccessibilitySettings = ::openAccessibilitySettings,
                 onDoubleTapLock = ::handleDoubleTapLock,
                 onSwipeDownNotifications = ::expandNotificationsShade,
+                onWebSearch = ::openWebSearch,
                 onImportThemeClick = {
                     importThemeLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
@@ -205,6 +206,20 @@ class MainActivity : ComponentActivity() {
             clazz.getMethod("expandNotificationsPanel").invoke(statusBarService)
         }.onFailure {
             Toast.makeText(this, "Could not expand notifications on this Android build", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openWebSearch(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        val uri = android.net.Uri.parse("https://www.google.com/search?q=${android.net.Uri.encode(trimmed)}")
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            startActivity(intent)
+        }.onFailure {
+            Toast.makeText(this, "No browser app found to search the web", Toast.LENGTH_SHORT).show()
         }
     }
 

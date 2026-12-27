@@ -109,6 +109,7 @@ fun HomeScreen(
     widgetViewFactory: ((WidgetPlacement) -> AppWidgetHostView?)? = null,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
+    onWebSearch: (String) -> Unit = {},
     onFolderClick: (HomeFolder) -> Unit = {},
     onEmptyCellLongClick: (page: Int, row: Int, col: Int) -> Unit = { _, _, _ -> },
     onDoubleTapEmptySpace: () -> Unit = {},
@@ -421,6 +422,10 @@ fun HomeScreen(
                     onAppLaunch = { app ->
                         searchQuery = ""
                         onAppClick(app)
+                    },
+                    onWebSearch = { q ->
+                        searchQuery = ""
+                        onWebSearch(q)
                     },
                     modifier = Modifier
                         .padding(horizontal = theme.grid.pageHorizontalPaddingDp.dp)

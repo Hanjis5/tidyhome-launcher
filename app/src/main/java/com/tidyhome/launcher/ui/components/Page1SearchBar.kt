@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,10 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,7 +44,10 @@ import com.tidyhome.launcher.ui.theme.toComposeFontFamily
 
 /**
  * Persistent on-device app search bar for Page 1.
- * Styled entirely by LauncherTheme.searchBar (Schema v2). Zero network / zero INTERNET permission.
+ * Styled entirely by LauncherTheme.searchBar (Schema v2).
+ *
+ * Still zero INTERNET permission: if no installed app matches, tapping the web search
+ * option (or pressing Search on the keyboard) opens the query in the user's browser.
  */
 @Composable
 fun Page1SearchBar(
@@ -50,6 +56,7 @@ fun Page1SearchBar(
     allApps: List<AppInfo>,
     onQueryChange: (String) -> Unit,
     onAppLaunch: (AppInfo) -> Unit,
+    onWebSearch: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (!theme.searchBar.showOnPage1 || theme.searchBar.style == SearchBarStyle.HIDDEN) return
@@ -79,8 +86,8 @@ fun Page1SearchBar(
         else -> onBg.copy(alpha = 0.16f)
     }
 
-    val filtered = remember(query, allApps) {
-        val trimmed = query.trim()
+    val trimmed = query.trim()
+    val filtered = remember(trimmed, allApps) {
         if (trimmed.isEmpty()) emptyList()
         else allApps.filter {
             it.label.contains(trimmed, ignoreCase = true) ||
@@ -100,7 +107,7 @@ fun Page1SearchBar(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
-                contentDescription = "Search apps",
+                contentDescription = "Search apps or web",
                 tint = if (theme.searchBar.style == SearchBarStyle.OUTLINED) primary else muted,
                 modifier = Modifier.size(18.dp),
             )
@@ -108,7 +115,7 @@ fun Page1SearchBar(
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search apps…",
+                        text = "Search apps or web…",
                         color = muted,
                         fontSize = 13.5.sp,
                         fontFamily = fontFamily,
@@ -119,6 +126,18 @@ fun Page1SearchBar(
                     onValueChange = onQueryChange,
                     singleLine = true,
                     cursorBrush = SolidColor(primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            if (trimmed.isNotEmpty()) {
+                                if (filtered.isNotEmpty()) {
+                                    onAppLaunch(filtered.first())
+                                } else {
+                                    onWebSearch(trimmed)
+                                }
+                            }
+                        },
+                    ),
                     textStyle = TextStyle(
                         color = onBg,
                         fontSize = 13.5.sp,
@@ -143,25 +162,60 @@ fun Page1SearchBar(
         }
 
         // Instant inline search results card
-        if (query.isNotBlank()) {
+        if (trimmed.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(surface.copy(alpha = 0.96f))
+                    .background(surface.copy(alpha = 0.98f))
                     .border(1.dp, onBg.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (filtered.isEmpty()) {
                     Text(
-                        text = "No installed apps match \"${query.trim()}\"",
+                        text = "No installed apps match \"$trimmed\"",
                         color = muted,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontFamily = fontFamily,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(primary.copy(alpha = 0.16f))
+                            .border(1.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .clickable { onWebSearch(trimmed) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInBrowser,
+                            contentDescription = "Search the web",
+                            tint = primary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Search the web for \"$trimmed\"",
+                                color = onBg,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = fontFamily,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Opens in your default browser",
+                                color = muted,
+                                fontSize = 10.5.sp,
+                                fontFamily = fontFamily,
+                            )
+                        }
+                    }
                 } else {
                     filtered.forEach { app ->
                         Row(
