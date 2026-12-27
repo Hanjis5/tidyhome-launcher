@@ -524,4 +524,18 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun v059_custom_icon_mask_muse_palette() {
+        val base = BundledThemes.myths
+        val theme = base.copy(icons = base.icons.copy(shape = com.tidyhome.launcher.model.IconShapeStyle.MUSE_PALETTE))
+        renderThemeWithWallpaper(theme)
+    }
+
+    @Test
+    fun v059_custom_icon_mask_hoplite_shield() {
+        val base = BundledThemes.croissantRover
+        val theme = base.copy(icons = base.icons.copy(shape = com.tidyhome.launcher.model.IconShapeStyle.HOPLITE_SHIELD))
+        renderThemeWithWallpaper(theme)
+    }
 }

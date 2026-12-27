@@ -40,6 +40,7 @@ fun IconShapeStyle.toComposeShape(): Shape = when (this) {
         bottomStart = 28.dp,
     )
     IconShapeStyle.SQUARE -> RoundedCornerShape(4.dp)
+    else -> CustomIconMasks.shapeFor(this) ?: RoundedCornerShape(percent = 34)
 }
 
 fun ThemeFontFamily.toComposeFontFamily(): FontFamily = when (this) {

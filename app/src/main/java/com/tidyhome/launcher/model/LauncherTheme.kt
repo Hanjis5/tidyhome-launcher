@@ -84,6 +84,32 @@ enum class IconShapeStyle {
     ROUNDED_SQUARE,
     TEARDROP,
     SQUARE,
+    // 20 custom vector masks (paths-100x100/shapes.json)
+    AURELIA_SQUIRCLE,
+    ZIGGURAT_STEP,
+    HOPLITE_SHIELD,
+    YGGDRASIL_LEAF,
+    TORII_CREST,
+    TIDAL_TILE,
+    KEYHOLE_RELIQUARY,
+    OPEN_TOME,
+    ECLIPSE_QUATREFOIL,
+    COMET_STAR,
+    LOTUS_OCTAVE,
+    HELIX_SKEW,
+    SYNAPSE_GEAR,
+    CRYSTAL_HEX,
+    CIRCUIT_CORNER,
+    MOON_BITE,
+    ORBIT_DIAMOND,
+    DREAM_ARCH,
+    MUSE_PALETTE,
+    CHROMA_MASK;
+
+    val displayLabel: String
+        get() = name.lowercase().split("_").joinToString(" ") { part ->
+            part.replaceFirstChar { it.uppercase() }
+        }
 }
 
 @Serializable

@@ -58,7 +58,13 @@ data class LauncherUiState(
         }
 
     val activeTheme: LauncherTheme
-        get() = allThemes.firstOrNull { it.id == settings.activeThemeId } ?: BundledThemes.obsidianDark
+        get() {
+            val base = allThemes.firstOrNull { it.id == settings.activeThemeId } ?: BundledThemes.obsidianDark
+            val shapeOverride = settings.iconShapeOverride
+            return if (shapeOverride != null) {
+                base.copy(icons = base.icons.copy(shape = shapeOverride))
+            } else base
+        }
 
     val effectiveGrid: GridDimensions
         get() = GridDimensions(

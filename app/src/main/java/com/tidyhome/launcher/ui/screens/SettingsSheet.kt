@@ -53,6 +53,7 @@ import com.tidyhome.launcher.model.LauncherSettings
 import com.tidyhome.launcher.model.LauncherTheme
 import com.tidyhome.launcher.ui.theme.toComposeColor
 import com.tidyhome.launcher.ui.theme.toComposeFontFamily
+import com.tidyhome.launcher.ui.theme.toComposeShape
 
 @Composable
 fun SettingsSheet(
@@ -612,6 +613,88 @@ fun SettingsSheet(
                         }
                     },
                 )
+            }
+
+            // Icon Shape Override (5 built-in + 20 custom vector masks)
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                Text("Icon Shape", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                val activeLabel = settings.iconShapeOverride?.displayLabel ?: "Theme default"
+                Text(
+                    "Current: $activeLabel · applies cleanly to home, dock & folders",
+                    color = muted,
+                    fontSize = 11.5.sp,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item {
+                        val isSelected = settings.iconShapeOverride == null
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(66.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelected) primary.copy(alpha = 0.18f) else onBg.copy(alpha = 0.05f))
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) primary else muted.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable { onUpdateSettings(settings.copy(iconShapeOverride = null)) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(theme.icons.shape.toComposeShape())
+                                    .background(primary.copy(alpha = 0.72f)),
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Default",
+                                color = if (isSelected) primary else onBg,
+                                fontSize = 9.5.sp,
+                                maxLines = 1,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                    items(com.tidyhome.launcher.model.IconShapeStyle.entries.size) { index ->
+                        val style = com.tidyhome.launcher.model.IconShapeStyle.entries[index]
+                        val isSelected = settings.iconShapeOverride == style
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(66.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelected) primary.copy(alpha = 0.18f) else onBg.copy(alpha = 0.05f))
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) primary else muted.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .clickable { onUpdateSettings(settings.copy(iconShapeOverride = style)) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(style.toComposeShape())
+                                    .background(primary.copy(alpha = 0.85f)),
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = style.displayLabel.substringBefore(" "),
+                                color = if (isSelected) primary else onBg,
+                                fontSize = 9.5.sp,
+                                maxLines = 1,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
             }
 
             // Phase 2: Local Backup / Restore (SAF only, no cloud/account)
