@@ -348,18 +348,6 @@ fun HomeScreen(
                 }
             }
 
-            // Non-intrusive hint card after applying a theme wallpaper (one-tap deep-link to Wallpaper & style)
-            if (showSystemColorsHint) {
-                com.tidyhome.launcher.ui.components.SystemColorsHintCard(
-                    theme = theme,
-                    onOpenWallpaperAndStyle = onOpenWallpaperAndStyle,
-                    onDismiss = onDismissSystemColorsHint,
-                    modifier = Modifier
-                        .padding(horizontal = theme.grid.pageHorizontalPaddingDp.dp)
-                        .padding(bottom = 6.dp),
-                )
-            }
-
             // Header clock + quick actions
             val showHeader = (theme.pageLayout.showHeaderClock && (clockConfig.showClock || clockConfig.showDate))
             if (showHeader || showActionBar) {
@@ -892,6 +880,20 @@ fun HomeScreen(
                     onAppLongClick = onAppLongClick,
                 )
             }
+        }
+
+        // Floating dismissible hint card (never compresses the icon grid or clips labels)
+        if (showSystemColorsHint) {
+            com.tidyhome.launcher.ui.components.SystemColorsHintCard(
+                theme = theme,
+                onOpenWallpaperAndStyle = onOpenWallpaperAndStyle,
+                onDismiss = onDismissSystemColorsHint,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 112.dp),
+            )
         }
     }
 }
