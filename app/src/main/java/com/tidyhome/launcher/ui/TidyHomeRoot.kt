@@ -163,6 +163,7 @@ fun TidyHomeRoot(
                 onWidgetManageClick = { selectedWidgetForMenu = it },
                 onOpenDrawer = { overlay = OverlayScreen.DRAWER },
                 onSortAndCompact = { viewModel.sortAndCompact() },
+                onChangeSortMode = { mode -> viewModel.updateSettings(state.settings.copy(sortMode = mode)) },
                 onOpenThemes = { overlay = OverlayScreen.THEMES },
                 onOpenSettings = { overlay = OverlayScreen.SETTINGS },
                 onRequestDefaultLauncher = onRequestDefaultLauncher,

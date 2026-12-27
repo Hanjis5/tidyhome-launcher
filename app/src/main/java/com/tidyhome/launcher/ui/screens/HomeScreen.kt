@@ -37,8 +37,12 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -119,6 +123,7 @@ fun HomeScreen(
     onWidgetManageClick: (WidgetPlacement) -> Unit = {},
     onOpenDrawer: () -> Unit,
     onSortAndCompact: () -> Unit,
+    onChangeSortMode: (com.tidyhome.launcher.model.SortMode) -> Unit = {},
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit,
     onRequestDefaultLauncher: () -> Unit,
@@ -370,39 +375,86 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(
-                                        if (gapCount > 0) primary.copy(alpha = 0.92f)
-                                        else surface.copy(alpha = 0.72f),
+                            Box {
+                                var showSortMenu by remember { mutableStateOf(false) }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(
+                                            if (gapCount > 0) primary.copy(alpha = 0.92f)
+                                            else surface.copy(alpha = 0.72f),
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (gapCount > 0) primary else onBg.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(20.dp),
+                                        )
+                                        .clickable { showSortMenu = true }
+                                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val contentColor = if (gapCount > 0) {
+                                        if (theme.isDark) Color(0xFF0A0F1D) else Color.White
+                                    } else onBg
+                                    Icon(
+                                        imageVector = Icons.Rounded.SortByAlpha,
+                                        contentDescription = "Choose sort order",
+                                        tint = contentColor,
+                                        modifier = Modifier.size(16.dp),
                                     )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (gapCount > 0) primary else onBg.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(20.dp),
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = if (gapCount > 0) "Compact ($gapCount)" else sortMode.shortLabel,
+                                        color = contentColor,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = fontFamily,
                                     )
-                                    .clickable { onSortAndCompact() }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val contentColor = if (gapCount > 0) {
-                                    if (theme.isDark) Color(0xFF0A0F1D) else Color.White
-                                } else onBg
-                                Icon(
-                                    imageVector = Icons.Rounded.SortByAlpha,
-                                    contentDescription = "Sort & Compact",
-                                    tint = contentColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (gapCount > 0) "Compact ($gapCount)" else sortMode.shortLabel,
-                                    color = contentColor,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = fontFamily,
-                                )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowDropDown,
+                                        contentDescription = null,
+                                        tint = contentColor,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = showSortMenu,
+                                    onDismissRequest = { showSortMenu = false },
+                                    modifier = Modifier.background(surface),
+                                ) {
+                                    com.tidyhome.launcher.model.SortMode.entries.forEach { mode ->
+                                        val isSelected = mode == sortMode
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = mode.displayLabel,
+                                                    color = if (isSelected) primary else onBg,
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    fontFamily = fontFamily,
+                                                )
+                                            },
+                                            trailingIcon = if (isSelected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = primary,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            } else null,
+                                            onClick = {
+                                                showSortMenu = false
+                                                if (mode != sortMode) {
+                                                    onChangeSortMode(mode)
+                                                } else {
+                                                    onSortAndCompact()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                             }
 
                             Box(
