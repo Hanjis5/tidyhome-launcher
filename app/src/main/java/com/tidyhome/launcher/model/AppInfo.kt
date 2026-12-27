@@ -70,6 +70,7 @@ data class LauncherLayoutState(
     val placements: List<HomePlacement> = emptyList(),
     val dockItems: List<DockItem> = emptyList(),
     val pinnedHomeKeys: List<String> = emptyList(),
+    val folders: List<HomeFolder> = emptyList(),
     val widgets: List<WidgetPlacement> = emptyList(),
     val totalPages: Int = 1,
     val lastCompactedEpochMs: Long = 0L,
@@ -89,5 +90,8 @@ data class LauncherSettings(
     val showHomeActionBar: Boolean = true,
     val showMostUsedRow: Boolean = false,
     val selectedBundledWallpaperId: String? = null,
+    val contextConfig: ContextConfig = ContextConfig(),
+    val gestures: GestureSettings = GestureSettings(),
+    val croissantRoverLiveBgEnabled: Boolean = false,
     val defaultLauncherBannerDismissed: Boolean = false,
 )
