@@ -13,6 +13,8 @@ data class AppInfo(
     val label: String,
     val icon: Bitmap? = null,
     val accentColorArgb: Int = 0xFF6366F1.toInt(),
+    val installTimeMs: Long = 0L,
+    val sizeBytes: Long = 0L,
 ) {
     val componentKey: String
         get() = "$packageName/$activityName"
@@ -93,5 +95,7 @@ data class LauncherSettings(
     val contextConfig: ContextConfig = ContextConfig(),
     val gestures: GestureSettings = GestureSettings(),
     val croissantRoverLiveBgEnabled: Boolean = false,
+    val sortMode: SortMode = SortMode.ALPHABETICAL,
+    val clockConfig: ClockConfig = ClockConfig(),
     val defaultLauncherBannerDismissed: Boolean = false,
 )

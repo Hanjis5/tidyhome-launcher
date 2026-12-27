@@ -88,12 +88,23 @@ class AppRepository(private val context: Context) {
         runCatching { context.startActivity(intent) }
     }
 
-    fun requestUninstall(packageName: String) {
-        val intent = Intent(Intent.ACTION_DELETE).apply {
-            data = android.net.Uri.fromParts("package", packageName, null)
+    fun requestUninstall(packageName: String): Boolean {
+        val packageUri = android.net.Uri.fromParts("package", packageName, null)
+        val deleteIntent = Intent(Intent.ACTION_DELETE, packageUri).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        runCatching { context.startActivity(intent) }
+        if (runCatching { context.startActivity(deleteIntent) }.isSuccess) {
+            return true
+        }
+        @Suppress("DEPRECATION")
+        val legacyUninstall = Intent(Intent.ACTION_UNINSTALL_PACKAGE, packageUri).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        if (runCatching { context.startActivity(legacyUninstall) }.isSuccess) {
+            return true
+        }
+        openAppInfo(packageName)
+        return false
     }
 
     fun clearIconCacheForPackage(packageName: String) {

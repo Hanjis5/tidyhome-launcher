@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Strictly on-device: intentionally NO INTERNET, analytics, or tracking permissions -->
+    <!-- Required on Android 9+ (API 28+) to launch the system uninstall confirmation dialog -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Optional: only used if user explicitly enables the Most-Used row and grants Usage Access -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

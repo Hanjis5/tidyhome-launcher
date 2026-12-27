@@ -196,7 +196,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun requestUninstall(app: AppInfo) {
-        appRepository.requestUninstall(app.packageName)
+        val started = appRepository.requestUninstall(app.packageName)
+        if (!started) {
+            viewModelScope.launch {
+                _events.emit(LauncherEvent.Toast("Opening App Info for ${app.label}"))
+            }
+        }
     }
 
     fun isPinnedToDock(app: AppInfo): Boolean =
