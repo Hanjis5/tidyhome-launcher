@@ -14,8 +14,8 @@ android {
         applicationId = "com.tidyhome.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.5.0-themepack"
+        versionCode = 7
+        versionName = "0.5.1-themepack-drawerfix"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

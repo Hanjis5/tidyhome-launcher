@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,16 +36,22 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tidyhome.launcher.domain.GridDimensions
@@ -66,7 +73,11 @@ fun AppDrawerSheet(
     modifier: Modifier = Modifier,
 ) {
     var query by remember { mutableStateOf(initialQuery) }
-    val drawerBg = theme.colors.drawerBackgroundHex.toComposeColor().copy(alpha = 0.96f)
+    val gridState = rememberLazyGridState()
+    var overscrollPullDown by remember { mutableFloatStateOf(0f) }
+
+    // Fully opaque background so home screen text/icons never ghost through behind the drawer
+    val drawerBg = theme.colors.drawerBackgroundHex.toComposeColor().copy(alpha = 1.0f)
     val surface = theme.colors.surfaceHex.toComposeColor()
     val onBg = theme.colors.onBackgroundHex.toComposeColor()
     val muted = theme.colors.onSurfaceMutedHex.toComposeColor()
@@ -81,16 +92,67 @@ fun AppDrawerSheet(
         }
     }
 
+    // Intercept downward overscroll when the grid is at the top so swipe-down closes the drawer
+    // anywhere on the grid without interfering with normal list scrolling.
+    val dismissNestedScroll = remember(gridState, onDismiss) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                if (atTop && available.y > 0f && source == NestedScrollSource.UserInput) {
+                    overscrollPullDown += available.y
+                    if (overscrollPullDown > 120f) {
+                        overscrollPullDown = 0f
+                        onDismiss()
+                    }
+                    return Offset(0f, available.y)
+                }
+                if (available.y < 0f && overscrollPullDown > 0f) {
+                    overscrollPullDown = (overscrollPullDown + available.y).coerceAtLeast(0f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                if (atTop && available.y > 0f && source == NestedScrollSource.UserInput) {
+                    overscrollPullDown += available.y
+                    if (overscrollPullDown > 120f) {
+                        overscrollPullDown = 0f
+                        onDismiss()
+                        return Offset(0f, available.y)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val atTop = gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+                val shouldDismiss = atTop && (overscrollPullDown > 48f || available.y > 900f)
+                overscrollPullDown = 0f
+                if (shouldDismiss) {
+                    onDismiss()
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(drawerBg)
-            .pointerInput(Unit) {
+            .nestedScroll(dismissNestedScroll)
+            .pointerInput(onDismiss) {
                 var drag = 0f
                 detectVerticalDragGestures(
                     onDragStart = { drag = 0f },
                     onDragEnd = {
-                        if (drag > 96f) onDismiss()
+                        if (drag > 84f) onDismiss()
                         drag = 0f
                     },
                     onVerticalDrag = { _, amount -> drag += amount },
@@ -146,7 +208,7 @@ fun AppDrawerSheet(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(surface.copy(alpha = 0.85f))
+                        .background(surface)
                         .clickable { onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -166,7 +228,7 @@ fun AppDrawerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(surface.copy(alpha = 0.85f))
+                    .background(surface)
                     .border(1.dp, onBg.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
                     .padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -234,6 +296,7 @@ fun AppDrawerSheet(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(grid.columns.coerceIn(3, 6)),
+                    state = gridState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
