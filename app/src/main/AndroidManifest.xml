@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Strictly on-device: intentionally NO INTERNET, analytics, or tracking permissions -->
+    <!-- Privacy-first: INTERNET is used ONLY to fetch user-enabled RSS/Atom news feeds in the left panel. No analytics, no ads, no tracking. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Required on Android 9+ (API 28+) to launch the system uninstall confirmation dialog -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Normal install-time permission so swipe-down notification shade fallback can work -->

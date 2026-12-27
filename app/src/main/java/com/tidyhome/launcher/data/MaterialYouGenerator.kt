@@ -95,7 +95,7 @@ object MaterialYouGenerator {
                 headerSizeSp = 21f,
             ),
             icons = ThemeIcons(
-                shape = IconShapeStyle.SQUIRCLE,
+                shape = IconShapeStyle.AURELIA_SQUIRCLE,
                 sizeDp = 54f,
                 tintMode = IconTintMode.ORIGINAL,
                 tintColorHex = toHex(primaryArgb),

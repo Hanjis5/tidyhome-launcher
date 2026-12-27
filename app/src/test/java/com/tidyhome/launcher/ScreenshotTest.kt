@@ -475,29 +475,14 @@ class ScreenshotTest {
     }
 
     @Test
-    fun v058_left_panel_feed() {
+    fun v060_news_feed_panel() {
         val theme = BundledThemes.croissantRover
         val base = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
-        val layoutWithFeedWidget = base.copy(
-            widgets = listOf(
-                com.tidyhome.launcher.model.WidgetPlacement(
-                    appWidgetId = 42,
-                    packageName = "com.example.calendar",
-                    providerClass = "AgendaWidget",
-                    label = "Calendar Agenda",
-                    page = com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE,
-                    row = 0,
-                    col = 0,
-                    colSpan = 4,
-                    rowSpan = 2,
-                ),
-            ),
-        )
         paparazzi.snapshot {
             TidyHomeTheme(theme) {
                 HomeScreen(
                     theme = theme,
-                    layout = layoutWithFeedWidget,
+                    layout = base,
                     grid = grid,
                     appsByKey = appsByKey,
                     isDefaultLauncher = true,
@@ -508,8 +493,12 @@ class ScreenshotTest {
                     selectedBundledWallpaperId = theme.wallpaper.recommendedWallpaperId,
                     allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
                     leftPanelConfig = com.tidyhome.launcher.model.LeftPanelConfig(
-                        mode = com.tidyhome.launcher.model.LeftPanelMode.WIDGET_PAGE,
+                        mode = com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED,
                     ),
+                    newsFeedConfig = com.tidyhome.launcher.model.NewsFeedConfig(),
+                    newsArticles = com.tidyhome.launcher.model.DefaultNewsFeeds.sampleArticles,
+                    newsLoading = false,
+                    newsStatusMessage = "Updated · 4 stories",
                     onAppClick = {},
                     onAppLongClick = {},
                     onOpenDrawer = {},
@@ -518,7 +507,7 @@ class ScreenshotTest {
                     onOpenSettings = {},
                     onRequestDefaultLauncher = {},
                     onDismissDefaultBanner = {},
-                    clockTextOverride = "6:42",
+                    clockTextOverride = "7:16",
                     dateTextOverride = "Sat, Dec 26",
                 )
             }

@@ -74,11 +74,13 @@ fun TidyHomeRoot(
     onImportBackupClick: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var overlay by remember { mutableStateOf(OverlayScreen.NONE) }
     var selectedAppForMenu by remember { mutableStateOf<AppInfo?>(null) }
     var selectedFolder by remember { mutableStateOf<HomeFolder?>(null) }
     var selectedWidgetForMenu by remember { mutableStateOf<WidgetPlacement?>(null) }
     var widgetPickerTarget by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    var showNewsFeedSettings by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val bundledIds = remember { BundledThemes.all.map { it.id }.toSet() }
@@ -178,9 +180,22 @@ fun TidyHomeRoot(
                         overlay = OverlayScreen.SETTINGS
                     }
                 },
-                onAddLeftPanelWidget = {
-                    widgetPickerTarget = Triple(com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE, 0, 0)
+                newsFeedConfig = state.settings.newsFeedConfig,
+                newsArticles = state.newsArticles,
+                newsLoading = state.newsLoading,
+                newsStatusMessage = state.newsStatusMessage,
+                onRefreshNews = { viewModel.refreshNewsFeed() },
+                onSelectNewsCategory = { category ->
+                    viewModel.updateNewsFeedConfig(state.settings.newsFeedConfig.copy(selectedCategory = category))
                 },
+                onNewsArticleClick = { article ->
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse(article.link),
+                    ).apply { addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    runCatching { context.startActivity(intent) }
+                },
+                onManageNewsFeeds = { showNewsFeedSettings = true },
             )
 
             AnimatedVisibility(
@@ -275,12 +290,19 @@ fun TidyHomeRoot(
                     onExportBackup = { viewModel.exportFullBackup() },
                     onImportBackup = onImportBackupClick,
                     onOpenWidgetPicker = { widgetPickerTarget = Triple(0, 0, 0) },
-                    onAddLeftPanelWidget = {
-                        widgetPickerTarget = Triple(com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE, 0, 0)
-                    },
+                    onAddLeftPanelWidget = { showNewsFeedSettings = true },
                     installedApps = state.sortedApps,
                     onOpenThemes = { overlay = OverlayScreen.THEMES },
                     onDismiss = { overlay = OverlayScreen.NONE },
+                )
+            }
+
+            if (showNewsFeedSettings) {
+                com.tidyhome.launcher.ui.screens.NewsFeedSettingsDialog(
+                    theme = state.activeTheme,
+                    config = state.settings.newsFeedConfig,
+                    onUpdateConfig = { viewModel.updateNewsFeedConfig(it) },
+                    onDismiss = { showNewsFeedSettings = false },
                 )
             }
 

@@ -98,6 +98,7 @@ data class LauncherSettings(
     val sortMode: SortMode = SortMode.ALPHABETICAL,
     val clockConfig: ClockConfig = ClockConfig(),
     val leftPanelConfig: LeftPanelConfig = LeftPanelConfig(),
+    val newsFeedConfig: NewsFeedConfig = NewsFeedConfig(),
     val iconShapeOverride: IconShapeStyle? = null,
     val defaultLauncherBannerDismissed: Boolean = false,
 )

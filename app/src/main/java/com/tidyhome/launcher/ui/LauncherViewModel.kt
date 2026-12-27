@@ -46,6 +46,9 @@ data class LauncherUiState(
     val pendingWallpaperOffer: BundledWallpaper? = null,
     val canUndoAutoFolder: Boolean = false,
     val dynamicMaterialYouTheme: LauncherTheme? = null,
+    val newsArticles: List<com.tidyhome.launcher.model.NewsArticle> = emptyList(),
+    val newsLoading: Boolean = false,
+    val newsStatusMessage: String? = null,
 ) {
     val allThemes: List<LauncherTheme>
         get() {
@@ -93,6 +96,7 @@ sealed class LauncherEvent {
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val appRepository = AppRepository(application)
     private val store = LauncherStore(application)
+    private val newsRepo = com.tidyhome.launcher.data.NewsFeedRepository(application)
     private var previousLayoutBeforeAutoFolder: LauncherLayoutState? = null
 
     private val _uiState = MutableStateFlow(LauncherUiState())
@@ -103,6 +107,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refreshAll(initialLoad = true)
+    }
+
+    fun refreshNewsFeed() {
+        val current = _uiState.value
+        if (current.newsLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(newsLoading = true, newsStatusMessage = "Updating feeds…") }
+            val result = newsRepo.fetchFeeds(
+                sources = current.settings.newsFeedConfig.sources,
+                maxItems = current.settings.newsFeedConfig.maxItems,
+            )
+            val status = when {
+                result.articles.isEmpty() && result.failedSources.isNotEmpty() ->
+                    "Could not reach: ${result.failedSources.joinToString(", ")}"
+                result.failedSources.isNotEmpty() ->
+                    "Loaded ${result.articles.size} · failed: ${result.failedSources.joinToString(", ")}"
+                else -> "Updated · ${result.articles.size} stories"
+            }
+            _uiState.update {
+                it.copy(
+                    newsArticles = if (result.articles.isNotEmpty()) result.articles else it.newsArticles,
+                    newsLoading = false,
+                    newsStatusMessage = status,
+                )
+            }
+        }
+    }
+
+    fun updateNewsFeedConfig(config: com.tidyhome.launcher.model.NewsFeedConfig) {
+        val current = _uiState.value
+        val previousSources = current.settings.newsFeedConfig.sources
+        val newSettings = current.settings.copy(newsFeedConfig = config)
+        viewModelScope.launch {
+            store.saveSettings(newSettings)
+            _uiState.update { it.copy(settings = newSettings) }
+            if (config.sources != previousSources) {
+                refreshNewsFeed()
+            }
+        }
     }
 
     fun onHomeButtonPressed() {
@@ -166,6 +209,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 store.saveSettings(settings)
             }
 
+            val cachedArticles = if (initialLoad) newsRepo.loadCachedArticles() else _uiState.value.newsArticles
+
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -178,7 +223,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     settings = settings,
                     customThemes = customThemes,
                     dynamicMaterialYouTheme = dynamicMaterialYou,
+                    newsArticles = cachedArticles,
                 )
+            }
+            if (initialLoad && settings.leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED) {
+                refreshNewsFeed()
             }
         }
     }
@@ -340,7 +389,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun applyTheme(theme: LauncherTheme) {
         viewModelScope.launch {
             val current = _uiState.value
-            val newSettings = current.settings.copy(activeThemeId = theme.id)
+            val newSettings = current.settings.copy(
+                activeThemeId = theme.id,
+                iconShapeOverride = null,
+            )
             val newGrid = GridDimensions(
                 columns = (newSettings.gridColumnsOverride ?: theme.grid.columns).coerceIn(3, 6),
                 rows = (newSettings.gridRowsOverride ?: theme.grid.rows).coerceIn(3, 8),

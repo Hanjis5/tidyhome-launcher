@@ -509,7 +509,7 @@ fun SettingsSheet(
                 Text("Left of Home (Discover slot)", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Swipe right from page 1 for a private widget feed or to launch an app.",
+                    "Swipe right from page 1 for a customizable RSS news feed or to launch an app. Normal home pages still support widgets.",
                     color = muted,
                     fontSize = 11.5.sp,
                 )
@@ -539,7 +539,7 @@ fun SettingsSheet(
                         }
                     }
                 }
-                if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.WIDGET_PAGE) {
+                if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED) {
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = {
@@ -548,7 +548,8 @@ fun SettingsSheet(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Add widget to feed", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        val activeFeeds = settings.newsFeedConfig.sources.count { it.enabled }
+                        Text("Customize news feeds ($activeFeeds active)", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.OPEN_APP) {
                     Spacer(modifier = Modifier.height(10.dp))
