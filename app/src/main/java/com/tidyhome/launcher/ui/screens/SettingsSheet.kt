@@ -475,7 +475,7 @@ fun SettingsSheet(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "9 bundled themes · preview, apply, import, or share",
+                            text = "${com.tidyhome.launcher.data.BundledThemes.all.size} bundled themes · preview, apply, import, or share",
                             color = muted,
                             fontSize = 12.sp,
                         )

@@ -29,6 +29,16 @@ object BundledWallpapers {
         BundledWallpaper("wp_extra_ocean", "Pacific Midnight", "Extra", R.drawable.wp_extra_ocean),
         BundledWallpaper("wp_extra_dune", "Desert Dunes", "Extra", R.drawable.wp_extra_dune),
         BundledWallpaper("wp_extra_aurora", "Arctic Aurora", "Extra", R.drawable.wp_extra_aurora),
+        BundledWallpaper("wp_material_you", "Material Tonal", "Dynamic", R.drawable.wp_material_you),
+        BundledWallpaper("wp_nothing_matrix", "Dot Matrix Red", "Minimal", R.drawable.wp_nothing_matrix),
+        BundledWallpaper("wp_amoled_neon", "AMOLED Cyan Rim", "AMOLED", R.drawable.wp_amoled_neon),
+        BundledWallpaper("wp_pastel_kawaii", "Pastel Clouds", "Cute", R.drawable.wp_pastel_kawaii),
+        BundledWallpaper("wp_genre_medieval", "Parchment Realm", "Medieval", R.drawable.wp_genre_medieval),
+        BundledWallpaper("wp_genre_apocalypse", "Rust & Hazard", "Apocalypse", R.drawable.wp_genre_apocalypse),
+        BundledWallpaper("wp_genre_hacking", "Terminal Matrix", "Hacking", R.drawable.wp_genre_hacking),
+        BundledWallpaper("wp_genre_anime", "Azure Sky", "Anime", R.drawable.wp_genre_anime),
+        BundledWallpaper("wp_genre_myths", "Marble & Aegean", "Myths", R.drawable.wp_genre_myths),
+        BundledWallpaper("wp_genre_horror", "Crimson Mist", "Horror", R.drawable.wp_genre_horror),
     )
 
     fun byId(id: String?): BundledWallpaper? =

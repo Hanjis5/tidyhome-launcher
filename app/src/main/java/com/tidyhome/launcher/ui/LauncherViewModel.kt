@@ -45,9 +45,17 @@ data class LauncherUiState(
     val homeResetSignal: Int = 0,
     val pendingWallpaperOffer: BundledWallpaper? = null,
     val canUndoAutoFolder: Boolean = false,
+    val dynamicMaterialYouTheme: LauncherTheme? = null,
 ) {
     val allThemes: List<LauncherTheme>
-        get() = BundledThemes.all + customThemes
+        get() {
+            val base = BundledThemes.all.map { t ->
+                if (t.id == com.tidyhome.launcher.data.MaterialYouGenerator.THEME_ID && dynamicMaterialYouTheme != null) {
+                    dynamicMaterialYouTheme
+                } else t
+            }
+            return base + customThemes
+        }
 
     val activeTheme: LauncherTheme
         get() = allThemes.firstOrNull { it.id == settings.activeThemeId } ?: BundledThemes.obsidianDark
@@ -105,6 +113,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val settings = if (initialLoad) store.loadSettings() else _uiState.value.settings
             val customThemes = if (initialLoad) store.loadCustomThemes() else _uiState.value.customThemes
             val persistedLayout = if (initialLoad) store.loadLayout() else _uiState.value.layout
+            val dynamicMaterialYou = runCatching {
+                com.tidyhome.launcher.data.MaterialYouGenerator.generateFromWallpaper(context)
+            }.getOrNull()
 
             val apps = appRepository.loadLaunchableApps()
             val sortedApps = LayoutOrganizer.sortAppsAlphabetically(apps)
@@ -116,7 +127,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             } else emptyList()
 
-            val allThemes = BundledThemes.all + customThemes
+            val allThemes = BundledThemes.all.map { t ->
+                if (t.id == com.tidyhome.launcher.data.MaterialYouGenerator.THEME_ID && dynamicMaterialYou != null) {
+                    dynamicMaterialYou
+                } else t
+            } + customThemes
             val activeTheme = allThemes.firstOrNull { it.id == settings.activeThemeId } ?: BundledThemes.obsidianDark
             val grid = GridDimensions(
                 columns = (settings.gridColumnsOverride ?: activeTheme.grid.columns).coerceIn(3, 6),
@@ -156,6 +171,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     layout = reconciledLayout,
                     settings = settings,
                     customThemes = customThemes,
+                    dynamicMaterialYouTheme = dynamicMaterialYou,
                 )
             }
         }

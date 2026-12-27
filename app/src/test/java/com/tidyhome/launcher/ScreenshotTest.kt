@@ -357,4 +357,45 @@ class ScreenshotTest {
             }
         }
     }
+
+    private fun renderThemeWithWallpaper(theme: com.tidyhome.launcher.model.LauncherTheme) {
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = compacted,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    selectedBundledWallpaperId = theme.wallpaper.recommendedWallpaperId,
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "5:20",
+                    dateTextOverride = "Sat, Dec 26",
+                )
+            }
+        }
+    }
+
+    @Test fun pack_material_you() = renderThemeWithWallpaper(BundledThemes.materialYouFallback)
+    @Test fun pack_nothing_matrix() = renderThemeWithWallpaper(BundledThemes.nothingMatrix)
+    @Test fun pack_amoled_neon() = renderThemeWithWallpaper(BundledThemes.amoledNeon)
+    @Test fun pack_pastel_kawaii() = renderThemeWithWallpaper(BundledThemes.pastelKawaii)
+    @Test fun pack_medieval() = renderThemeWithWallpaper(BundledThemes.medieval)
+    @Test fun pack_apocalypse() = renderThemeWithWallpaper(BundledThemes.apocalypse)
+    @Test fun pack_hacking() = renderThemeWithWallpaper(BundledThemes.hacking)
+    @Test fun pack_anime_sky() = renderThemeWithWallpaper(BundledThemes.animeSky)
+    @Test fun pack_myths() = renderThemeWithWallpaper(BundledThemes.myths)
+    @Test fun pack_horror() = renderThemeWithWallpaper(BundledThemes.horror)
 }
