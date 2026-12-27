@@ -273,4 +273,30 @@ class LayoutOrganizerTest {
         val decoded = json.decodeFromString(com.tidyhome.launcher.model.LauncherSettings.serializer(), encoded)
         assertEquals(original, decoded)
     }
+
+    @Test
+    fun leftPanelWidget_staysOffGridAndSurvivesSortAndCompact() {
+        val apps = listOf(app("alpha", "Alpha"), app("beta", "Beta"))
+        val initial = LayoutOrganizer.createInitialLayout(apps, grid4x5, keepDockSeparate = false)
+        val feedWidget = com.tidyhome.launcher.model.WidgetPlacement(
+            appWidgetId = 99,
+            packageName = "com.example.alpha",
+            providerClass = "FeedWidget",
+            label = "Calendar Agenda",
+            page = com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE,
+            row = 0,
+            col = 0,
+            colSpan = 4,
+            rowSpan = 2,
+        )
+        val withFeedWidget = LayoutOrganizer.addWidget(initial, apps, feedWidget, grid4x5, keepDockSeparate = false)
+        assertEquals(-1, withFeedWidget.widgets.first().page)
+        assertTrue(LayoutOrganizer.reservedWidgetCells(withFeedWidget.widgets, grid4x5).isEmpty())
+
+        val compacted = LayoutOrganizer.sortAndCompact(withFeedWidget, apps, grid4x5, keepDockSeparate = false).state
+        assertEquals(1, compacted.widgets.size)
+        assertEquals(-1, compacted.widgets.first().page)
+        assertEquals(0, compacted.placements.first().row)
+        assertEquals(0, compacted.placements.first().col)
+    }
 }

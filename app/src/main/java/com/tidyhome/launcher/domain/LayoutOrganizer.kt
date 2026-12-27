@@ -309,7 +309,7 @@ object LayoutOrganizer {
 
         val survivingWidgets = current.widgets
             .filter { it.packageName in installedPackages }
-            .map { clampWidgetToGrid(it, grid) }
+            .map { if (it.page < 0) it else clampWidgetToGrid(it, grid) }
 
         val pinnedApps = survivingPinnedKeys.map { byKey.getValue(it) }
         val unpinnedApps = sortApps(
@@ -450,6 +450,17 @@ object LayoutOrganizer {
         keepDockSeparate: Boolean,
         nowMs: Long = System.currentTimeMillis(),
     ): LauncherLayoutState {
+        if (widget.page < 0) {
+            val leftWidget = widget.copy(
+                page = com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE,
+                row = widget.row.coerceAtLeast(0),
+                col = 0,
+                colSpan = widget.colSpan.coerceIn(1, grid.columns),
+                rowSpan = widget.rowSpan.coerceIn(1, grid.rows),
+            )
+            val updatedWidgets = current.widgets.filterNot { it.appWidgetId == leftWidget.appWidgetId } + leftWidget
+            return current.copy(widgets = updatedWidgets)
+        }
         val clamped = clampWidgetToGrid(widget, grid)
         val placed = findWidgetSlot(
             preferredPage = clamped.page.coerceAtLeast(0),
@@ -564,6 +575,7 @@ object LayoutOrganizer {
     ): Set<Triple<Int, Int, Int>> {
         val cells = mutableSetOf<Triple<Int, Int, Int>>()
         for (w in widgets) {
+            if (w.page < 0) continue
             val maxRow = (w.row + w.rowSpan).coerceAtMost(grid.rows)
             val maxCol = (w.col + w.colSpan).coerceAtMost(grid.columns)
             for (r in w.row.coerceAtLeast(0) until maxRow) {
@@ -732,6 +744,15 @@ object LayoutOrganizer {
     private fun clampWidgetToGrid(widget: WidgetPlacement, grid: GridDimensions): WidgetPlacement {
         val colSpan = widget.colSpan.coerceIn(1, grid.columns)
         val rowSpan = widget.rowSpan.coerceIn(1, grid.rows)
+        if (widget.page < 0) {
+            return widget.copy(
+                page = com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE,
+                row = widget.row.coerceAtLeast(0),
+                col = 0,
+                colSpan = colSpan,
+                rowSpan = rowSpan,
+            )
+        }
         val col = widget.col.coerceIn(0, (grid.columns - colSpan).coerceAtLeast(0))
         val row = widget.row.coerceIn(0, (grid.rows - rowSpan).coerceAtLeast(0))
         return widget.copy(

@@ -125,3 +125,21 @@ data class ClockConfig(
     val size: ClockSize = ClockSize.MEDIUM,
     val alignment: ClockAlignment = ClockAlignment.LEFT,
 )
+
+@Serializable
+enum class LeftPanelMode(val label: String) {
+    OFF("Off"),
+    WIDGET_PAGE("Widgets"),
+    OPEN_APP("Open app"),
+}
+
+@Serializable
+data class LeftPanelConfig(
+    val mode: LeftPanelMode = LeftPanelMode.WIDGET_PAGE,
+    val appPackageName: String? = null,
+    val appLabel: String? = null,
+) {
+    companion object {
+        const val LEFT_PANEL_PAGE = -1
+    }
+}

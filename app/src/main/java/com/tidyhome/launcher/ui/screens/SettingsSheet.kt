@@ -37,6 +37,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +79,8 @@ fun SettingsSheet(
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
     onOpenWidgetPicker: () -> Unit,
+    onAddLeftPanelWidget: () -> Unit = {},
+    installedApps: List<com.tidyhome.launcher.model.AppInfo> = emptyList(),
     onOpenThemes: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -492,6 +498,119 @@ fun SettingsSheet(
                     onBg = onBg,
                     muted = muted,
                     onCheckedChange = { onUpdateSettings(settings.copy(croissantRoverLiveBgEnabled = it)) },
+                )
+            }
+
+            // Left of Home (Discover-style panel)
+            var showLeftPanelAppPicker by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val lp = settings.leftPanelConfig
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                Text("Left of Home (Discover slot)", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Swipe right from page 1 for a private widget feed or to launch an app.",
+                    color = muted,
+                    fontSize = 11.5.sp,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    com.tidyhome.launcher.model.LeftPanelMode.entries.forEach { mode ->
+                        val selected = lp.mode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .clickable { onUpdateSettings(settings.copy(leftPanelConfig = lp.copy(mode = mode))) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = mode.label,
+                                color = if (selected) primary else onBg,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+                if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.WIDGET_PAGE) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onAddLeftPanelWidget()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Add widget to feed", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.OPEN_APP) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { showLeftPanelAppPicker = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val chosen = lp.appLabel ?: "Choose app to launch"
+                        Text("App: $chosen", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (showLeftPanelAppPicker) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showLeftPanelAppPicker = false },
+                    containerColor = surface,
+                    title = { Text("Swipe left to open…", color = onBg, fontWeight = FontWeight.SemiBold) },
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(320.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            installedApps.forEach { app ->
+                                val isCurrent = app.packageName == lp.appPackageName
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isCurrent) primary.copy(alpha = 0.16f) else Color.Transparent)
+                                        .clickable {
+                                            onUpdateSettings(
+                                                settings.copy(
+                                                    leftPanelConfig = lp.copy(
+                                                        mode = com.tidyhome.launcher.model.LeftPanelMode.OPEN_APP,
+                                                        appPackageName = app.packageName,
+                                                        appLabel = app.label,
+                                                    ),
+                                                ),
+                                            )
+                                            showLeftPanelAppPicker = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = app.label,
+                                        color = if (isCurrent) primary else onBg,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = { showLeftPanelAppPicker = false }) {
+                            Text("Close", color = onBg)
+                        }
+                    },
                 )
             }
 

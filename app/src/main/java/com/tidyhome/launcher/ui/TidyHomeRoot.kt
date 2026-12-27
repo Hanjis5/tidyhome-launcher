@@ -168,6 +168,19 @@ fun TidyHomeRoot(
                 onOpenSettings = { overlay = OverlayScreen.SETTINGS },
                 onRequestDefaultLauncher = onRequestDefaultLauncher,
                 onDismissDefaultBanner = { viewModel.dismissDefaultBanner() },
+                leftPanelConfig = state.settings.leftPanelConfig,
+                onOpenLeftPanelApp = {
+                    val pkg = state.settings.leftPanelConfig.appPackageName
+                    val target = state.installedApps.firstOrNull { it.packageName == pkg }
+                    if (target != null) {
+                        viewModel.launchApp(target)
+                    } else {
+                        overlay = OverlayScreen.SETTINGS
+                    }
+                },
+                onAddLeftPanelWidget = {
+                    widgetPickerTarget = Triple(com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE, 0, 0)
+                },
             )
 
             AnimatedVisibility(
@@ -262,6 +275,10 @@ fun TidyHomeRoot(
                     onExportBackup = { viewModel.exportFullBackup() },
                     onImportBackup = onImportBackupClick,
                     onOpenWidgetPicker = { widgetPickerTarget = Triple(0, 0, 0) },
+                    onAddLeftPanelWidget = {
+                        widgetPickerTarget = Triple(com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE, 0, 0)
+                    },
+                    installedApps = state.sortedApps,
                     onOpenThemes = { overlay = OverlayScreen.THEMES },
                     onDismiss = { overlay = OverlayScreen.NONE },
                 )

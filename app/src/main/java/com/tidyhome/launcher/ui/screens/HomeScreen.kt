@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -128,6 +130,9 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onRequestDefaultLauncher: () -> Unit,
     onDismissDefaultBanner: () -> Unit,
+    leftPanelConfig: com.tidyhome.launcher.model.LeftPanelConfig = com.tidyhome.launcher.model.LeftPanelConfig(),
+    onOpenLeftPanelApp: () -> Unit = {},
+    onAddLeftPanelWidget: () -> Unit = {},
     clockTextOverride: String? = null,
     dateTextOverride: String? = null,
     modifier: Modifier = Modifier,
@@ -142,16 +147,20 @@ fun HomeScreen(
     val fontFamily = theme.typography.fontFamily.toComposeFontFamily()
     var searchQuery by remember { mutableStateOf(initialSearchQuery) }
 
-    val pageCount = layout.totalPages.coerceAtLeast(1)
-    val safeInitial = initialPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+    val hasLeftWidgetPage = leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.WIDGET_PAGE
+    val leftPageOffset = if (hasLeftWidgetPage) 1 else 0
+    val homePageCount = layout.totalPages.coerceAtLeast(1)
+    val pageCount = homePageCount + leftPageOffset
+    val safeInitial = (initialPage + leftPageOffset).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { pageCount })
+    val isMainPage1 = pagerState.currentPage == leftPageOffset
 
-    // Home button fix: pressing Home inside the launcher always returns to page 1 (index 0) and clears search
-    LaunchedEffect(homeResetSignal) {
+    // Home button fix: pressing Home inside the launcher always returns to main page 1 and clears search
+    LaunchedEffect(homeResetSignal, leftPageOffset) {
         if (homeResetSignal > 0) {
             searchQuery = ""
-            if (pagerState.currentPage != 0) {
-                pagerState.animateScrollToPage(0)
+            if (pagerState.currentPage != leftPageOffset) {
+                pagerState.animateScrollToPage(leftPageOffset)
             }
         }
     }
@@ -496,7 +505,7 @@ fun HomeScreen(
             }
 
             // Persistent on-device search bar on page 1 (styled by theme.searchBar)
-            if (pagerState.currentPage == 0) {
+            if (isMainPage1) {
                 Page1SearchBar(
                     theme = theme,
                     query = searchQuery,
@@ -516,13 +525,57 @@ fun HomeScreen(
                 )
             }
 
-            // Home Pages HorizontalPager
+            // Home Pages HorizontalPager (index 0 is Discover-style Left Panel when WIDGET_PAGE mode is active)
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-            ) { pageIndex ->
+                    .fillMaxWidth()
+                    .then(
+                        if (leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.OPEN_APP) {
+                            Modifier.pointerInput(leftPanelConfig.appPackageName, pagerState.currentPage) {
+                                var dragX = 0f
+                                var triggered = false
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        dragX = 0f
+                                        triggered = false
+                                    },
+                                    onHorizontalDrag = { _, dragAmount ->
+                                        if (pagerState.currentPage == 0 && dragAmount > 0f && !triggered) {
+                                            dragX += dragAmount
+                                            if (dragX > 110f) {
+                                                triggered = true
+                                                onOpenLeftPanelApp()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        } else Modifier,
+                    ),
+            ) { rawPageIndex ->
+                if (hasLeftWidgetPage && rawPageIndex == 0) {
+                    val leftWidgets = layout.widgets
+                        .filter { it.page == com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE }
+                        .sortedBy { it.row }
+                    LeftFeedWidgetPanel(
+                        theme = theme,
+                        widgets = leftWidgets,
+                        widgetViewFactory = widgetViewFactory,
+                        onAddWidget = onAddLeftPanelWidget,
+                        onManageWidget = onWidgetManageClick,
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = theme.grid.pageHorizontalPaddingDp.dp,
+                                vertical = theme.grid.pageTopPaddingDp.dp,
+                            ),
+                    )
+                    return@HorizontalPager
+                }
+                val pageIndex = rawPageIndex - leftPageOffset
                 val pageMap = placementsByPage[pageIndex].orEmpty()
                 val pageWidgets = widgetsByPage[pageIndex].orEmpty()
                 val cardShape = RoundedCornerShape(theme.pageLayout.pageCardCornerRadiusDp.dp)
@@ -693,7 +746,7 @@ fun HomeScreen(
             }
 
             // Optional Context Row (clock-only: Morning / Workday / Evening / Night)
-            if (activeContextLabel != null && contextApps.isNotEmpty() && pagerState.currentPage == 0) {
+            if (activeContextLabel != null && contextApps.isNotEmpty() && isMainPage1) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -804,6 +857,216 @@ fun HomeScreen(
                     onAppClick = onAppClick,
                     onAppLongClick = onAppLongClick,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeftFeedWidgetPanel(
+    theme: LauncherTheme,
+    widgets: List<WidgetPlacement>,
+    widgetViewFactory: ((WidgetPlacement) -> AppWidgetHostView?)?,
+    onAddWidget: () -> Unit,
+    onManageWidget: (WidgetPlacement) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val surface = theme.colors.surfaceHex.toComposeColor()
+    val onBg = theme.colors.onBackgroundHex.toComposeColor()
+    val muted = theme.colors.onSurfaceMutedHex.toComposeColor()
+    val primary = theme.colors.primaryHex.toComposeColor()
+    val fontFamily = theme.typography.fontFamily.toComposeFontFamily()
+    val scrollState = androidx.compose.foundation.rememberScrollState()
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(surface.copy(alpha = 0.78f))
+            .border(1.dp, onBg.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+            .padding(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Feed & Widgets",
+                    color = onBg,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily,
+                )
+                Text(
+                    text = "Private on-device panel · left of Home",
+                    color = muted,
+                    fontSize = 11.5.sp,
+                    fontFamily = fontFamily,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(primary.copy(alpha = 0.18f))
+                    .border(1.dp, primary.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .clickable { onAddWidget() }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Widgets,
+                    contentDescription = "Add widget to feed",
+                    tint = primary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = "Add",
+                    color = primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (widgets.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(onBg.copy(alpha = 0.05f))
+                        .border(1.dp, onBg.copy(alpha = 0.10f), RoundedCornerShape(20.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Widgets,
+                        contentDescription = null,
+                        tint = primary,
+                        modifier = Modifier.size(32.dp),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Your private widget feed",
+                        color = onBg,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = fontFamily,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Add Calendar, Weather, Notes, or Media widgets here so they stay out of your icon grid — or switch this swipe to launch any app in Settings.",
+                        color = muted,
+                        fontSize = 12.5.sp,
+                        fontFamily = fontFamily,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(primary)
+                                .clickable { onAddWidget() }
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = "Add widget",
+                                color = if (theme.isDark) Color(0xFF0A0F1D) else Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = fontFamily,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, onBg.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                                .clickable { onOpenSettings() }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                        ) {
+                            Text(
+                                text = "Configure",
+                                color = onBg,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = fontFamily,
+                            )
+                        }
+                    }
+                }
+            } else {
+                widgets.forEach { widget ->
+                    val cardHeight = (widget.rowSpan * 92).coerceIn(110, 320).dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(cardHeight)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(surface.copy(alpha = 0.88f))
+                            .border(1.dp, onBg.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
+                    ) {
+                        val hostView = remember(widget.appWidgetId, widgetViewFactory) {
+                            widgetViewFactory?.invoke(widget)
+                        }
+                        if (hostView != null) {
+                            AndroidView(
+                                factory = { hostView },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = widget.label,
+                                    color = onBg,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = fontFamily,
+                                )
+                                Text(
+                                    text = "AppWidget #${widget.appWidgetId}",
+                                    color = muted,
+                                    fontSize = 11.5.sp,
+                                    fontFamily = fontFamily,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(surface.copy(alpha = 0.82f))
+                                .clickable { onManageWidget(widget) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Manage ${widget.label}",
+                                tint = onBg,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

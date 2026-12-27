@@ -97,5 +97,6 @@ data class LauncherSettings(
     val croissantRoverLiveBgEnabled: Boolean = false,
     val sortMode: SortMode = SortMode.ALPHABETICAL,
     val clockConfig: ClockConfig = ClockConfig(),
+    val leftPanelConfig: LeftPanelConfig = LeftPanelConfig(),
     val defaultLauncherBannerDismissed: Boolean = false,
 )

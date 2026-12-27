@@ -14,8 +14,8 @@ android {
         applicationId = "com.tidyhome.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.5.7-wallpapers-pack"
+        versionCode = 14
+        versionName = "0.5.8-left-panel"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

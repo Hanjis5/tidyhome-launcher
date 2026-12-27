@@ -473,4 +473,55 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun v058_left_panel_feed() {
+        val theme = BundledThemes.croissantRover
+        val base = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        val layoutWithFeedWidget = base.copy(
+            widgets = listOf(
+                com.tidyhome.launcher.model.WidgetPlacement(
+                    appWidgetId = 42,
+                    packageName = "com.example.calendar",
+                    providerClass = "AgendaWidget",
+                    label = "Calendar Agenda",
+                    page = com.tidyhome.launcher.model.LeftPanelConfig.LEFT_PANEL_PAGE,
+                    row = 0,
+                    col = 0,
+                    colSpan = 4,
+                    rowSpan = 2,
+                ),
+            ),
+        )
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = layoutWithFeedWidget,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    initialPage = -1,
+                    selectedBundledWallpaperId = theme.wallpaper.recommendedWallpaperId,
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    leftPanelConfig = com.tidyhome.launcher.model.LeftPanelConfig(
+                        mode = com.tidyhome.launcher.model.LeftPanelMode.WIDGET_PAGE,
+                    ),
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "6:42",
+                    dateTextOverride = "Sat, Dec 26",
+                )
+            }
+        }
+    }
 }
