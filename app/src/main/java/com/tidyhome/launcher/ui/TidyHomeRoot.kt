@@ -80,7 +80,11 @@ fun TidyHomeRoot(
     var selectedFolder by remember { mutableStateOf<HomeFolder?>(null) }
     var selectedWidgetForMenu by remember { mutableStateOf<WidgetPlacement?>(null) }
     var widgetPickerTarget by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
-    var showNewsFeedSettings by remember { mutableStateOf(false) }
+    val calendarPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        viewModel.refreshLocalPanel()
+    }
     var pendingIconTargetApp by remember { mutableStateOf<AppInfo?>(null) }
     val singleIconPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
@@ -197,22 +201,47 @@ fun TidyHomeRoot(
                         overlay = OverlayScreen.SETTINGS
                     }
                 },
-                newsFeedConfig = state.settings.newsFeedConfig,
-                newsArticles = state.newsArticles,
-                newsLoading = state.newsLoading,
-                newsStatusMessage = state.newsStatusMessage,
-                onRefreshNews = { viewModel.refreshNewsFeed() },
-                onSelectNewsCategory = { category ->
-                    viewModel.updateNewsFeedConfig(state.settings.newsFeedConfig.copy(selectedCategory = category))
+                hasCalendarPermission = state.hasCalendarPermission,
+                todayEvents = state.todayEvents,
+                batteryStorage = state.batteryStorage,
+                recentlyInstalledApps = state.recentlyInstalledApps,
+                localNoteText = state.settings.localNoteText,
+                onRequestCalendarPermission = {
+                    calendarPermissionLauncher.launch(android.Manifest.permission.READ_CALENDAR)
                 },
-                onNewsArticleClick = { article ->
-                    val intent = android.content.Intent(
-                        android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse(article.link),
-                    ).apply { addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) }
-                    runCatching { context.startActivity(intent) }
+                onRefreshLocalPanel = { viewModel.refreshLocalPanel() },
+                onOpenQuickToggle = { toggleId ->
+                    when (toggleId) {
+                        "shade" -> onSwipeDownNotifications()
+                        "lock" -> onDoubleTapLock()
+                        "wifi" -> runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        "bluetooth" -> runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        "display" -> runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        "sound" -> runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }
                 },
-                onManageNewsFeeds = { showNewsFeedSettings = true },
+                onLocalNoteChange = { viewModel.updateLocalNote(it) },
+                onAutoFolder = { viewModel.autoFolderByCategory() },
             )
 
             AnimatedVisibility(
@@ -309,7 +338,7 @@ fun TidyHomeRoot(
                     onExportBackup = { viewModel.exportFullBackup() },
                     onImportBackup = onImportBackupClick,
                     onOpenWidgetPicker = { widgetPickerTarget = Triple(0, 0, 0) },
-                    onAddLeftPanelWidget = { showNewsFeedSettings = true },
+                    onAddLeftPanelWidget = {},
                     installedApps = state.sortedApps,
                     installedIconPacks = state.installedIconPacks,
                     customIconCount = state.customIconCount,
@@ -320,15 +349,6 @@ fun TidyHomeRoot(
                     onResetAllCustomIcons = { viewModel.resetAllCustomIcons() },
                     onOpenThemes = { overlay = OverlayScreen.THEMES },
                     onDismiss = { overlay = OverlayScreen.NONE },
-                )
-            }
-
-            if (showNewsFeedSettings) {
-                com.tidyhome.launcher.ui.screens.NewsFeedSettingsDialog(
-                    theme = state.activeTheme,
-                    config = state.settings.newsFeedConfig,
-                    onUpdateConfig = { viewModel.updateNewsFeedConfig(it) },
-                    onDismiss = { showNewsFeedSettings = false },
                 )
             }
 

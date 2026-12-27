@@ -2,8 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Privacy-first: INTERNET is used ONLY to fetch user-enabled RSS/Atom news feeds in the left panel. No analytics, no ads, no tracking. -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Strictly on-device: NO INTERNET permission, NO analytics, NO ads, NO tracking -->
+    <!-- Optional runtime permission: only requested if user taps Grant in Today's Agenda on the left panel -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- Required on Android 9+ (API 28+) to launch the system uninstall confirmation dialog -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Normal install-time permission so swipe-down notification shade fallback can work -->

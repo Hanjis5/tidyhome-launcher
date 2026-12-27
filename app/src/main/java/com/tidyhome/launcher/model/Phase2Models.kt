@@ -129,13 +129,13 @@ data class ClockConfig(
 @Serializable
 enum class LeftPanelMode(val label: String) {
     OFF("Off"),
-    NEWS_FEED("News feed"),
+    LOCAL_PANEL("Local hub"),
     OPEN_APP("Open app"),
 }
 
 @Serializable
 data class LeftPanelConfig(
-    val mode: LeftPanelMode = LeftPanelMode.NEWS_FEED,
+    val mode: LeftPanelMode = LeftPanelMode.LOCAL_PANEL,
     val appPackageName: String? = null,
     val appLabel: String? = null,
 ) {

@@ -46,9 +46,10 @@ data class LauncherUiState(
     val pendingWallpaperOffer: BundledWallpaper? = null,
     val canUndoAutoFolder: Boolean = false,
     val dynamicMaterialYouTheme: LauncherTheme? = null,
-    val newsArticles: List<com.tidyhome.launcher.model.NewsArticle> = emptyList(),
-    val newsLoading: Boolean = false,
-    val newsStatusMessage: String? = null,
+    val hasCalendarPermission: Boolean = false,
+    val todayEvents: List<com.tidyhome.launcher.data.AgendaEvent> = emptyList(),
+    val batteryStorage: com.tidyhome.launcher.data.BatteryStorageStatus = com.tidyhome.launcher.data.BatteryStorageStatus(),
+    val recentlyInstalledApps: List<AppInfo> = emptyList(),
     val installedIconPacks: List<com.tidyhome.launcher.data.InstalledIconPack> = emptyList(),
     val customIconCount: Int = 0,
 ) {
@@ -98,7 +99,6 @@ sealed class LauncherEvent {
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val appRepository = AppRepository(application)
     private val store = LauncherStore(application)
-    private val newsRepo = com.tidyhome.launcher.data.NewsFeedRepository(application)
     private val customIconRepo = com.tidyhome.launcher.data.CustomIconRepository(application)
     private var previousLayoutBeforeAutoFolder: LauncherLayoutState? = null
 
@@ -178,42 +178,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun refreshNewsFeed() {
-        val current = _uiState.value
-        if (current.newsLoading) return
+    fun refreshLocalPanel() {
         viewModelScope.launch {
-            _uiState.update { it.copy(newsLoading = true, newsStatusMessage = "Updating feeds…") }
-            val result = newsRepo.fetchFeeds(
-                sources = current.settings.newsFeedConfig.sources,
-                maxItems = current.settings.newsFeedConfig.maxItems,
-            )
-            val status = when {
-                result.articles.isEmpty() && result.failedSources.isNotEmpty() ->
-                    "Could not reach: ${result.failedSources.joinToString(", ")}"
-                result.failedSources.isNotEmpty() ->
-                    "Loaded ${result.articles.size} · failed: ${result.failedSources.joinToString(", ")}"
-                else -> "Updated · ${result.articles.size} stories"
+            val ctx = getApplication<Application>()
+            val hasCal = com.tidyhome.launcher.data.LocalPanelHelper.hasCalendarPermission(ctx)
+            val events = withContext(Dispatchers.IO) {
+                com.tidyhome.launcher.data.LocalPanelHelper.loadTodayAgenda(ctx)
+            }
+            val batStorage = withContext(Dispatchers.IO) {
+                com.tidyhome.launcher.data.LocalPanelHelper.readBatteryAndStorage(ctx)
             }
             _uiState.update {
                 it.copy(
-                    newsArticles = if (result.articles.isNotEmpty()) result.articles else it.newsArticles,
-                    newsLoading = false,
-                    newsStatusMessage = status,
+                    hasCalendarPermission = hasCal,
+                    todayEvents = events,
+                    batteryStorage = batStorage,
                 )
             }
         }
     }
 
-    fun updateNewsFeedConfig(config: com.tidyhome.launcher.model.NewsFeedConfig) {
-        val current = _uiState.value
-        val previousSources = current.settings.newsFeedConfig.sources
-        val newSettings = current.settings.copy(newsFeedConfig = config)
+    fun updateLocalNote(text: String) {
+        val newSettings = _uiState.value.settings.copy(localNoteText = text)
+        _uiState.update { it.copy(settings = newSettings) }
         viewModelScope.launch {
             store.saveSettings(newSettings)
-            _uiState.update { it.copy(settings = newSettings) }
-            if (config.sources != previousSources) {
-                refreshNewsFeed()
-            }
         }
     }
 
@@ -278,7 +267,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 store.saveSettings(settings)
             }
 
-            val cachedArticles = if (initialLoad) newsRepo.loadCachedArticles() else _uiState.value.newsArticles
+            val hasCal = com.tidyhome.launcher.data.LocalPanelHelper.hasCalendarPermission(context)
+            val events = withContext(Dispatchers.IO) {
+                com.tidyhome.launcher.data.LocalPanelHelper.loadTodayAgenda(context)
+            }
+            val batStorage = withContext(Dispatchers.IO) {
+                com.tidyhome.launcher.data.LocalPanelHelper.readBatteryAndStorage(context)
+            }
+            val recentlyInstalled = apps
+                .sortedWith(
+                    compareByDescending<AppInfo> { it.installTimeMs }
+                        .thenBy { it.label.lowercase() },
+                )
+                .take(4)
             val iconPacks = withContext(Dispatchers.IO) { customIconRepo.listInstalledIconPacks() }
             val customIconsCount = withContext(Dispatchers.IO) { customIconRepo.customIconCount() }
 
@@ -294,13 +295,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     settings = settings,
                     customThemes = customThemes,
                     dynamicMaterialYouTheme = dynamicMaterialYou,
-                    newsArticles = cachedArticles,
+                    hasCalendarPermission = hasCal,
+                    todayEvents = events,
+                    batteryStorage = batStorage,
+                    recentlyInstalledApps = recentlyInstalled,
                     installedIconPacks = iconPacks,
                     customIconCount = customIconsCount,
                 )
-            }
-            if (initialLoad && settings.leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED) {
-                refreshNewsFeed()
             }
         }
     }

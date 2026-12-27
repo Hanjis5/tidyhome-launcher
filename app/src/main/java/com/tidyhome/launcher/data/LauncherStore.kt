@@ -50,7 +50,9 @@ class LauncherStore(private val context: Context) {
             val file = settingsFile
             if (!file.exists()) return@withLock LauncherSettings()
             runCatching {
-                val raw = file.readText().replace("\"WIDGET_PAGE\"", "\"NEWS_FEED\"")
+                val raw = file.readText()
+                    .replace("\"WIDGET_PAGE\"", "\"LOCAL_PANEL\"")
+                    .replace("\"NEWS_FEED\"", "\"LOCAL_PANEL\"")
                 json.decodeFromString<LauncherSettings>(raw)
             }.getOrDefault(LauncherSettings())
         }

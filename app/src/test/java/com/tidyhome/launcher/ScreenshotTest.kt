@@ -475,14 +475,35 @@ class ScreenshotTest {
     }
 
     @Test
-    fun v060_news_feed_panel() {
+    fun v070_local_panel() {
         val theme = BundledThemes.croissantRover
         val base = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        val withFolders = base.copy(
+            folders = listOf(
+                com.tidyhome.launcher.model.HomeFolder(
+                    id = "f-prod",
+                    name = "Productivity",
+                    memberComponentKeys = sampleApps.take(3).map { it.componentKey },
+                    page = 0,
+                    row = 0,
+                    col = 0,
+                ),
+                com.tidyhome.launcher.model.HomeFolder(
+                    id = "f-media",
+                    name = "Media",
+                    memberComponentKeys = sampleApps.drop(3).take(2).map { it.componentKey },
+                    page = 0,
+                    row = 0,
+                    col = 1,
+                ),
+            ),
+        )
+        val now = 1_798_340_000_000L
         paparazzi.snapshot {
             TidyHomeTheme(theme) {
                 HomeScreen(
                     theme = theme,
-                    layout = base,
+                    layout = withFolders,
                     grid = grid,
                     appsByKey = appsByKey,
                     isDefaultLauncher = true,
@@ -493,12 +514,21 @@ class ScreenshotTest {
                     selectedBundledWallpaperId = theme.wallpaper.recommendedWallpaperId,
                     allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
                     leftPanelConfig = com.tidyhome.launcher.model.LeftPanelConfig(
-                        mode = com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED,
+                        mode = com.tidyhome.launcher.model.LeftPanelMode.LOCAL_PANEL,
                     ),
-                    newsFeedConfig = com.tidyhome.launcher.model.NewsFeedConfig(),
-                    newsArticles = com.tidyhome.launcher.model.DefaultNewsFeeds.sampleArticles,
-                    newsLoading = false,
-                    newsStatusMessage = "Updated · 4 stories",
+                    hasCalendarPermission = true,
+                    todayEvents = listOf(
+                        com.tidyhome.launcher.data.AgendaEvent(1L, "Design Review", now + 3_600_000L, now + 5_400_000L, false),
+                        com.tidyhome.launcher.data.AgendaEvent(2L, "Gym Session", now + 10_800_000L, now + 14_400_000L, false),
+                    ),
+                    batteryStorage = com.tidyhome.launcher.data.BatteryStorageStatus(
+                        batteryPercent = 82,
+                        isCharging = false,
+                        freeStorageGb = 148.4f,
+                        totalStorageGb = 256f,
+                    ),
+                    recentlyInstalledApps = sampleApps.take(4),
+                    localNoteText = "Buy coffee beans\nTest v0.7.0 on Pixel",
                     onAppClick = {},
                     onAppLongClick = {},
                     onOpenDrawer = {},
@@ -507,7 +537,7 @@ class ScreenshotTest {
                     onOpenSettings = {},
                     onRequestDefaultLauncher = {},
                     onDismissDefaultBanner = {},
-                    clockTextOverride = "7:16",
+                    clockTextOverride = "8:40",
                     dateTextOverride = "Sat, Dec 26",
                 )
             }

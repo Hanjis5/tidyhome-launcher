@@ -511,10 +511,10 @@ fun SettingsSheet(
             var showLeftPanelAppPicker by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             val lp = settings.leftPanelConfig
             SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
-                Text("Left of Home (Discover slot)", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Left of Home (Local Hub)", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Swipe right from page 1 for a customizable RSS news feed or to launch an app. Normal home pages still support widgets.",
+                    "Swipe right from page 1 for a 100% on-device hub (agenda, quick toggles, battery/storage, context & recent apps, scratchpad, folders) or to launch an app.",
                     color = muted,
                     fontSize = 11.5.sp,
                 )
@@ -544,18 +544,13 @@ fun SettingsSheet(
                         }
                     }
                 }
-                if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = {
-                            onDismiss()
-                            onAddLeftPanelWidget()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        val activeFeeds = settings.newsFeedConfig.sources.count { it.enabled }
-                        Text("Customize news feeds ($activeFeeds active)", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.LOCAL_PANEL) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Strictly offline — no INTERNET permission, no ads, no tracking. Calendar agenda is optional.",
+                        color = muted,
+                        fontSize = 11.sp,
+                    )
                 } else if (lp.mode == com.tidyhome.launcher.model.LeftPanelMode.OPEN_APP) {
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(

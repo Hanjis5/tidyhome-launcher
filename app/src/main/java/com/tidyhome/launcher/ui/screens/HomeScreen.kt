@@ -132,14 +132,16 @@ fun HomeScreen(
     onDismissDefaultBanner: () -> Unit,
     leftPanelConfig: com.tidyhome.launcher.model.LeftPanelConfig = com.tidyhome.launcher.model.LeftPanelConfig(),
     onOpenLeftPanelApp: () -> Unit = {},
-    newsFeedConfig: com.tidyhome.launcher.model.NewsFeedConfig = com.tidyhome.launcher.model.NewsFeedConfig(),
-    newsArticles: List<com.tidyhome.launcher.model.NewsArticle> = emptyList(),
-    newsLoading: Boolean = false,
-    newsStatusMessage: String? = null,
-    onRefreshNews: () -> Unit = {},
-    onSelectNewsCategory: (String) -> Unit = {},
-    onNewsArticleClick: (com.tidyhome.launcher.model.NewsArticle) -> Unit = {},
-    onManageNewsFeeds: () -> Unit = {},
+    hasCalendarPermission: Boolean = false,
+    todayEvents: List<com.tidyhome.launcher.data.AgendaEvent> = emptyList(),
+    batteryStorage: com.tidyhome.launcher.data.BatteryStorageStatus = com.tidyhome.launcher.data.BatteryStorageStatus(),
+    recentlyInstalledApps: List<AppInfo> = emptyList(),
+    localNoteText: String = "",
+    onRequestCalendarPermission: () -> Unit = {},
+    onRefreshLocalPanel: () -> Unit = {},
+    onOpenQuickToggle: (String) -> Unit = {},
+    onLocalNoteChange: (String) -> Unit = {},
+    onAutoFolder: () -> Unit = {},
     clockTextOverride: String? = null,
     dateTextOverride: String? = null,
     modifier: Modifier = Modifier,
@@ -154,8 +156,8 @@ fun HomeScreen(
     val fontFamily = theme.typography.fontFamily.toComposeFontFamily()
     var searchQuery by remember { mutableStateOf(initialSearchQuery) }
 
-    val hasLeftNewsPage = leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED
-    val leftPageOffset = if (hasLeftNewsPage) 1 else 0
+    val hasLeftLocalPage = leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.LOCAL_PANEL
+    val leftPageOffset = if (hasLeftLocalPage) 1 else 0
     val homePageCount = layout.totalPages.coerceAtLeast(1)
     val pageCount = homePageCount + leftPageOffset
     val safeInitial = (initialPage + leftPageOffset).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
@@ -562,17 +564,27 @@ fun HomeScreen(
                         } else Modifier,
                     ),
             ) { rawPageIndex ->
-                if (hasLeftNewsPage && rawPageIndex == 0) {
-                    NewsFeedPanel(
+                if (hasLeftLocalPage && rawPageIndex == 0) {
+                    LocalDashboardPanel(
                         theme = theme,
-                        config = newsFeedConfig,
-                        articles = newsArticles,
-                        isLoading = newsLoading,
-                        statusMessage = newsStatusMessage,
-                        onRefresh = onRefreshNews,
-                        onSelectCategory = onSelectNewsCategory,
-                        onArticleClick = onNewsArticleClick,
-                        onManageFeeds = onManageNewsFeeds,
+                        hasCalendarPermission = hasCalendarPermission,
+                        todayEvents = todayEvents,
+                        use24Hour = clockConfig.use24Hour,
+                        batteryStorage = batteryStorage,
+                        activeContext = activeContextLabel,
+                        contextApps = contextApps,
+                        mostUsedApps = mostUsedApps,
+                        recentlyInstalledApps = recentlyInstalledApps,
+                        localNoteText = localNoteText,
+                        folders = layout.folders,
+                        onRequestCalendarPermission = onRequestCalendarPermission,
+                        onRefreshPanel = onRefreshLocalPanel,
+                        onOpenQuickToggle = onOpenQuickToggle,
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        onNoteChange = onLocalNoteChange,
+                        onFolderClick = onFolderClick,
+                        onAutoFolder = onAutoFolder,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
