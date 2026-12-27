@@ -425,10 +425,43 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun acceptWallpaperOffer() {
+    fun offerBundledWallpaper(wallpaperId: String?) {
+        if (wallpaperId == null) {
+            selectBundledWallpaper(null)
+            return
+        }
+        val wp = BundledWallpapers.byId(wallpaperId) ?: return
+        _uiState.update { it.copy(pendingWallpaperOffer = wp) }
+    }
+
+    fun acceptWallpaperOffer(applyHome: Boolean = true, applyLock: Boolean = false) {
         val offer = _uiState.value.pendingWallpaperOffer ?: return
         _uiState.update { it.copy(pendingWallpaperOffer = null) }
-        selectBundledWallpaper(offer.id)
+        viewModelScope.launch {
+            if (applyHome) {
+                val newSettings = _uiState.value.settings.copy(selectedBundledWallpaperId = offer.id)
+                store.saveSettings(newSettings)
+                _uiState.update { it.copy(settings = newSettings) }
+            }
+            var lockOk = true
+            if (applyLock) {
+                lockOk = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val wm = android.app.WallpaperManager.getInstance(getApplication())
+                        wm.setResource(offer.drawableRes, android.app.WallpaperManager.FLAG_LOCK)
+                        true
+                    }.getOrDefault(false)
+                }
+            }
+            val msg = when {
+                applyHome && applyLock && lockOk -> "Applied \"${offer.name}\" to Home & Lock screen"
+                applyHome && applyLock -> "Applied to Home (Lock screen not supported on this device)"
+                applyLock && lockOk -> "Applied \"${offer.name}\" to Lock screen"
+                applyLock -> "Could not update Lock screen wallpaper"
+                else -> "Background: ${offer.name}"
+            }
+            _events.emit(LauncherEvent.Toast(msg))
+        }
     }
 
     fun declineWallpaperOffer() {

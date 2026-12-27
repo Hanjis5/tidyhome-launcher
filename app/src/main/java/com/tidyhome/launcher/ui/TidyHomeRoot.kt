@@ -228,7 +228,7 @@ fun TidyHomeRoot(
                     bundledIds = bundledIds,
                     sampleApps = state.sortedApps,
                     selectedBundledWallpaperId = state.settings.selectedBundledWallpaperId,
-                    onSelectBundledWallpaper = { viewModel.selectBundledWallpaper(it) },
+                    onSelectBundledWallpaper = { viewModel.offerBundledWallpaper(it) },
                     onCreateThemeClick = { overlay = OverlayScreen.THEME_CREATOR },
                     onApplyTheme = { viewModel.applyTheme(it) },
                     onExportTheme = { viewModel.exportTheme(it) },
@@ -256,7 +256,9 @@ fun TidyHomeRoot(
                 WallpaperOfferDialog(
                     theme = state.activeTheme,
                     wallpaper = offeredWallpaper,
-                    onAccept = { viewModel.acceptWallpaperOffer() },
+                    onAccept = { viewModel.acceptWallpaperOffer(applyHome = true, applyLock = false) },
+                    onAcceptLockOnly = { viewModel.acceptWallpaperOffer(applyHome = false, applyLock = true) },
+                    onAcceptBoth = { viewModel.acceptWallpaperOffer(applyHome = true, applyLock = true) },
                     onDecline = { viewModel.declineWallpaperOffer() },
                 )
             }

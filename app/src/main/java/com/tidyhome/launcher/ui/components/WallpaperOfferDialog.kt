@@ -42,6 +42,8 @@ fun WallpaperOfferDialog(
     theme: LauncherTheme,
     wallpaper: BundledWallpaper,
     onAccept: () -> Unit,
+    onAcceptLockOnly: () -> Unit = onAccept,
+    onAcceptBoth: () -> Unit = onAccept,
     onDecline: () -> Unit,
 ) {
     val surface = theme.colors.surfaceHex.toComposeColor()
@@ -66,7 +68,7 @@ fun WallpaperOfferDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Try the matching wallpaper?",
+                text = "Apply wallpaper?",
                 color = onBg,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -74,7 +76,7 @@ fun WallpaperOfferDialog(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Use \"${wallpaper.name}\" with ${theme.name}? Your current wallpaper stays untouched if you skip.",
+                text = "\"${wallpaper.name}\" — choose Home, Lock screen, or Both. Your current wallpapers stay untouched if you skip.",
                 color = muted,
                 fontSize = 12.5.sp,
                 fontFamily = fontFamily,
@@ -94,27 +96,41 @@ fun WallpaperOfferDialog(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onAcceptBoth,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = primary,
+                    contentColor = onPrimary,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Apply to Home & Lock screen", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
-                    onClick = onDecline,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("Keep current", color = onBg, fontSize = 12.5.sp)
-                }
-                Button(
                     onClick = onAccept,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = primary,
-                        contentColor = onPrimary,
-                    ),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Use background", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                    Text("Home only", color = onBg, fontSize = 12.sp)
                 }
+                OutlinedButton(
+                    onClick = onAcceptLockOnly,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Lock only", color = onBg, fontSize = 12.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onDecline,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Keep current", color = muted, fontSize = 12.sp)
             }
         }
     }

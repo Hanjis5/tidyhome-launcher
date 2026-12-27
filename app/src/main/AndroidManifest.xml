@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Normal install-time permission so swipe-down notification shade fallback can work -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <!-- Normal install-time permission so users can optionally apply bundled wallpapers to the lock screen -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Optional: only used if user explicitly enables the Most-Used row and grants Usage Access -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
