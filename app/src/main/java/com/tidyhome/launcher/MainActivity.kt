@@ -17,11 +17,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.tidyhome.launcher.data.PackageChangeMonitor
+import com.tidyhome.launcher.data.TidyHomeAccessibilityService
 import com.tidyhome.launcher.model.WidgetPlacement
 import com.tidyhome.launcher.ui.LauncherEvent
 import com.tidyhome.launcher.ui.LauncherViewModel
@@ -35,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var packageMonitor: PackageChangeMonitor
     private lateinit var appWidgetManager: AppWidgetManager
     private lateinit var appWidgetHost: AppWidgetHost
+    private var isScreenActive by mutableStateOf(true)
 
     private var pendingWidgetPlacement: PendingWidget? = null
 
@@ -57,6 +62,14 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri != null) {
             viewModel.importThemeFromUri(uri)
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importFullBackupFromUri(uri)
         }
     }
 
@@ -102,7 +115,8 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
                     when (event) {
-                        is LauncherEvent.ShareThemeFile -> shareThemeFile(event.file, event.themeName)
+                        is LauncherEvent.ShareThemeFile -> shareJsonFile(event.file, "TidyHome Theme: ${event.themeName}")
+                        is LauncherEvent.ShareBackupFile -> shareJsonFile(event.file, "TidyHome Layout Backup")
                         is LauncherEvent.DeleteAppWidgetId -> {
                             runCatching { appWidgetHost.deleteAppWidgetId(event.appWidgetId) }
                         }
@@ -120,11 +134,18 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 widgetProviders = providers,
                 widgetViewFactory = ::createWidgetView,
+                isScreenActive = isScreenActive,
                 onBindWidgetRequested = ::startBindWidget,
                 onRequestDefaultLauncher = ::requestDefaultLauncherRole,
                 onRequestUsageAccess = ::openUsageAccessSettings,
+                onRequestAccessibilitySettings = ::openAccessibilitySettings,
+                onDoubleTapLock = ::handleDoubleTapLock,
+                onSwipeDownNotifications = ::expandNotificationsShade,
                 onImportThemeClick = {
                     importThemeLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onImportBackupClick = {
+                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                 },
             )
         }
@@ -133,26 +154,31 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // Pressing Home while inside the launcher delivers ACTION_MAIN + CATEGORY_HOME here (singleTask)
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            viewModel.onHomeButtonPressed()
-        } else if (intent.action == Intent.ACTION_MAIN) {
+        if (intent.action == Intent.ACTION_MAIN) {
             viewModel.onHomeButtonPressed()
         }
     }
 
     override fun onStart() {
         super.onStart()
+        isScreenActive = true
         runCatching { appWidgetHost.startListening() }
     }
 
     override fun onResume() {
         super.onResume()
+        isScreenActive = true
         updateDefaultLauncherStatus()
         viewModel.refreshAll()
     }
 
+    override fun onPause() {
+        isScreenActive = false
+        super.onPause()
+    }
+
     override fun onStop() {
+        isScreenActive = false
         runCatching { appWidgetHost.stopListening() }
         super.onStop()
     }
@@ -160,6 +186,26 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         packageMonitor.stop()
         super.onDestroy()
+    }
+
+    private fun handleDoubleTapLock() {
+        if (!TidyHomeAccessibilityService.lockScreenNow()) {
+            Toast.makeText(
+                this,
+                "Enable TidyHome in Accessibility Settings to lock with double-tap",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun expandNotificationsShade() {
+        runCatching {
+            val statusBarService = getSystemService("statusbar")
+            val clazz = Class.forName("android.app.StatusBarManager")
+            clazz.getMethod("expandNotificationsPanel").invoke(statusBarService)
+        }.onFailure {
+            Toast.makeText(this, "Could not expand notifications on this Android build", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun startBindWidget(option: WidgetProviderOption, page: Int, row: Int, col: Int) {
@@ -260,7 +306,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun shareThemeFile(file: File, themeName: String) {
+    private fun openAccessibilitySettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }.onFailure {
+            Toast.makeText(this, "Open Settings → Accessibility → TidyHome", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun shareJsonFile(file: File, subject: String) {
         runCatching {
             val uri = FileProvider.getUriForFile(
                 this,
@@ -270,12 +324,12 @@ class MainActivity : ComponentActivity() {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/json"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "TidyHome Theme: $themeName")
+                putExtra(Intent.EXTRA_SUBJECT, subject)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(shareIntent, "Share theme \"$themeName\""))
+            startActivity(Intent.createChooser(shareIntent, subject))
         }.onFailure {
-            Toast.makeText(this, "Could not share theme file.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Could not share file.", Toast.LENGTH_SHORT).show()
         }
     }
 

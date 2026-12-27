@@ -58,14 +58,22 @@ fun SettingsSheet(
     isDefaultLauncher: Boolean,
     hasUsageAccess: Boolean,
     pinnedCount: Int,
+    folderCount: Int = 0,
+    canUndoAutoFolder: Boolean = false,
     widgetCount: Int,
     appCount: Int,
     pageCount: Int,
     gapCount: Int,
     onRequestDefaultLauncher: () -> Unit,
     onRequestUsageAccess: () -> Unit,
+    onRequestAccessibilitySettings: () -> Unit = {},
     onUpdateSettings: (LauncherSettings) -> Unit,
     onSortAndCompact: () -> Unit,
+    onAutoFolder: () -> Unit = {},
+    onUndoAutoFolder: () -> Unit = {},
+    onSetContextOverride: (com.tidyhome.launcher.model.DayContext?) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onOpenWidgetPicker: () -> Unit,
     onOpenThemes: () -> Unit,
     onDismiss: () -> Unit,
@@ -163,7 +171,7 @@ fun SettingsSheet(
                 }
             }
 
-            // Layout summary + Sort & Compact + Add Widget
+            // Layout summary + Sort & Compact + Auto-Folders + Add Widget
             SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
                 Text(
                     text = "Home Screen Organizer",
@@ -173,7 +181,7 @@ fun SettingsSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "$appCount apps · $pinnedCount pinned · $widgetCount widget(s) · $pageCount page(s) · $gapCount gap(s)",
+                    text = "$appCount apps · $pinnedCount pinned · $folderCount folder(s) · $widgetCount widget(s) · $pageCount page(s) · $gapCount gap(s)",
                     color = muted,
                     fontSize = 12.sp,
                 )
@@ -216,10 +224,28 @@ fun SettingsSheet(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onAutoFolder,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Auto-folder by category", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (canUndoAutoFolder || folderCount > 0) {
+                        OutlinedButton(onClick = onUndoAutoFolder) {
+                            Text("Undo", color = onBg, fontSize = 12.sp)
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
                 ToggleRow(
                     title = "Auto-compact on install / uninstall",
-                    subtitle = "Keeps pinned favorites & widgets fixed while sorting remaining apps A–Z",
+                    subtitle = "Keeps pinned favorites, folders & widgets intact while sorting apps A–Z",
                     checked = settings.autoCompactOnPackageChange,
                     onBg = onBg,
                     muted = muted,
@@ -243,6 +269,115 @@ fun SettingsSheet(
                     muted = muted,
                     onCheckedChange = { onUpdateSettings(settings.copy(showHomeActionBar = it)) },
                 )
+            }
+
+            // Phase 2: Context Row (clock-only, off by default)
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                ToggleRow(
+                    title = "Context row (time of day)",
+                    subtitle = "Clock-only: Morning, Workday, Evening, Night. No location or tracking.",
+                    checked = settings.contextConfig.enabled,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(contextConfig = settings.contextConfig.copy(enabled = it)))
+                    },
+                )
+                if (settings.contextConfig.enabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Manual override (or follow clock)", color = muted, fontSize = 11.5.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val opts: List<Pair<com.tidyhome.launcher.model.DayContext?, String>> = listOf(
+                            null to "Auto",
+                            com.tidyhome.launcher.model.DayContext.MORNING to "AM",
+                            com.tidyhome.launcher.model.DayContext.WORKDAY to "Work",
+                            com.tidyhome.launcher.model.DayContext.EVENING to "Eve",
+                            com.tidyhome.launcher.model.DayContext.NIGHT to "Night",
+                        )
+                        opts.forEach { (ctx, label) ->
+                            val selected = settings.contextConfig.manualOverride == ctx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                    .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                    .clickable { onSetContextOverride(ctx) }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) primary else onBg,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phase 2: Gestures (each individually toggleable)
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                Text("Gestures", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Double-tap empty space to lock",
+                    subtitle = "Uses optional lock-only Accessibility Service (reads zero content)",
+                    checked = settings.gestures.doubleTapToLock,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(gestures = settings.gestures.copy(doubleTapToLock = it)))
+                    },
+                )
+                if (settings.gestures.doubleTapToLock) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(onClick = onRequestAccessibilitySettings, modifier = Modifier.fillMaxWidth()) {
+                        Text("Open Accessibility Settings", color = primary, fontSize = 12.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Swipe down to expand notifications",
+                    subtitle = "Does not interfere with swipe-up app drawer or page swipes",
+                    checked = settings.gestures.swipeDownNotifications,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = {
+                        onUpdateSettings(settings.copy(gestures = settings.gestures.copy(swipeDownNotifications = it)))
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Croissant Rover live patrol (signature)",
+                    subtitle = "Optional amber-eyed rover patrolling above dock · pauses in background",
+                    checked = settings.croissantRoverLiveBgEnabled,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = { onUpdateSettings(settings.copy(croissantRoverLiveBgEnabled = it)) },
+                )
+            }
+
+            // Phase 2: Local Backup / Restore (SAF only, no cloud/account)
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                Text("Backup & Restore (Local Only)", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("One .tidybackup.json file: pages, dock, pins, folders, theme & settings.", color = muted, fontSize = 11.5.sp)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onExportBackup, modifier = Modifier.weight(1f)) {
+                        Text("Export backup", color = onBg, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = onImportBackup, modifier = Modifier.weight(1f)) {
+                        Text("Restore file", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             // Optional Most-Used row (Usage Access)

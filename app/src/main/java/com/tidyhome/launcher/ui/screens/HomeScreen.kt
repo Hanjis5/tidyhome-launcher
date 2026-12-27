@@ -65,12 +65,17 @@ import com.tidyhome.launcher.data.BundledWallpapers
 import com.tidyhome.launcher.domain.GridDimensions
 import com.tidyhome.launcher.domain.LayoutOrganizer
 import com.tidyhome.launcher.model.AppInfo
+import com.tidyhome.launcher.model.DayContext
+import com.tidyhome.launcher.model.GestureSettings
+import com.tidyhome.launcher.model.HomeFolder
 import com.tidyhome.launcher.model.HomePlacement
 import com.tidyhome.launcher.model.LauncherLayoutState
 import com.tidyhome.launcher.model.LauncherTheme
 import com.tidyhome.launcher.model.WidgetPlacement
 import com.tidyhome.launcher.ui.components.AppIconTile
+import com.tidyhome.launcher.ui.components.CroissantRoverOverlay
 import com.tidyhome.launcher.ui.components.DockBar
+import com.tidyhome.launcher.ui.components.FolderTile
 import com.tidyhome.launcher.ui.components.Page1SearchBar
 import com.tidyhome.launcher.ui.components.PageIndicator
 import com.tidyhome.launcher.ui.theme.toComposeColor
@@ -96,10 +101,18 @@ fun HomeScreen(
     allAppsForSearch: List<AppInfo> = emptyList(),
     initialSearchQuery: String = "",
     mostUsedApps: List<AppInfo> = emptyList(),
+    activeContextLabel: DayContext? = null,
+    contextApps: List<AppInfo> = emptyList(),
+    gestures: GestureSettings = GestureSettings(),
+    showCroissantRover: Boolean = false,
+    isScreenActive: Boolean = true,
     widgetViewFactory: ((WidgetPlacement) -> AppWidgetHostView?)? = null,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
+    onFolderClick: (HomeFolder) -> Unit = {},
     onEmptyCellLongClick: (page: Int, row: Int, col: Int) -> Unit = { _, _, _ -> },
+    onDoubleTapEmptySpace: () -> Unit = {},
+    onSwipeDownNotifications: () -> Unit = {},
     onWidgetManageClick: (WidgetPlacement) -> Unit = {},
     onOpenDrawer: () -> Unit,
     onSortAndCompact: () -> Unit,
@@ -149,6 +162,12 @@ fun HomeScreen(
             .mapValues { (_, list) -> list.associateBy { it.row to it.col } }
     }
 
+    val foldersByPage: Map<Int, Map<Pair<Int, Int>, HomeFolder>> = remember(layout.folders) {
+        layout.folders
+            .groupBy { it.page }
+            .mapValues { (_, list) -> list.associateBy { it.row to it.col } }
+    }
+
     val widgetsByPage: Map<Int, List<WidgetPlacement>> = remember(layout.widgets) {
         layout.widgets.groupBy { it.page }
     }
@@ -175,13 +194,14 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(gestures.swipeDownNotifications) {
                 var cumulativeDrag = 0f
                 detectVerticalDragGestures(
                     onDragStart = { cumulativeDrag = 0f },
                     onDragEnd = {
-                        if (cumulativeDrag < -72f) {
-                            onOpenDrawer()
+                        when {
+                            cumulativeDrag < -72f -> onOpenDrawer()
+                            cumulativeDrag > 96f && gestures.swipeDownNotifications -> onSwipeDownNotifications()
                         }
                         cumulativeDrag = 0f
                     },
@@ -457,6 +477,7 @@ fun HomeScreen(
                             ) {
                                 for (col in 0 until grid.columns) {
                                     val isWidgetCell = Triple(pageIndex, row, col) in reservedCells
+                                    val folder = foldersByPage[pageIndex]?.get(row to col)
                                     val placement = pageMap[row to col]
                                     val app = placement?.let { appsByKey[it.componentKey] }
 
@@ -465,16 +486,27 @@ fun HomeScreen(
                                             .weight(1f)
                                             .fillMaxSize()
                                             .then(
-                                                if (!isWidgetCell && app == null) {
+                                                if (!isWidgetCell && folder == null && app == null) {
                                                     Modifier.combinedClickable(
                                                         onClick = {},
+                                                        onDoubleClick = if (gestures.doubleTapToLock) onDoubleTapEmptySpace else null,
                                                         onLongClick = { onEmptyCellLongClick(pageIndex, row, col) },
                                                     )
                                                 } else Modifier,
                                             ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        if (!isWidgetCell && app != null && placement != null) {
+                                        if (!isWidgetCell && folder != null) {
+                                            val memberApps = folder.memberComponentKeys.mapNotNull { appsByKey[it] }
+                                            FolderTile(
+                                                folder = folder,
+                                                memberApps = memberApps,
+                                                theme = theme,
+                                                showLabel = theme.labels.showHomeLabels,
+                                                onClick = { onFolderClick(folder) },
+                                                onLongClick = { onFolderClick(folder) },
+                                            )
+                                        } else if (!isWidgetCell && app != null && placement != null) {
                                             AppIconTile(
                                                 app = app,
                                                 theme = theme,
@@ -516,7 +548,6 @@ fun HomeScreen(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
-                                // Clean placeholder card when rendered without a live Android AppWidgetHost (e.g. Paparazzi)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -550,7 +581,6 @@ fun HomeScreen(
                                 }
                             }
 
-                            // Subtle top-right manage button for Resize / Remove
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -570,6 +600,39 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Optional Context Row (clock-only: Morning / Workday / Evening / Night)
+            if (activeContextLabel != null && contextApps.isNotEmpty() && pagerState.currentPage == 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(surface.copy(alpha = 0.60f))
+                        .border(1.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = activeContextLabel.label.uppercase(Locale.getDefault()),
+                        color = primary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                    contextApps.take(4).forEach { app ->
+                        AppIconTile(
+                            app = app,
+                            theme = theme,
+                            showLabel = false,
+                            iconSizeOverride = 34.dp,
+                            onClick = { onAppClick(app) },
+                            onLongClick = { onAppLongClick(app) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -606,6 +669,14 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+
+            // Optional battery-friendly Croissant Rover signature patrol (off by default)
+            if (showCroissantRover) {
+                CroissantRoverOverlay(
+                    isActive = isScreenActive,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
             }
 
             // Swipe-up handle + Page indicator

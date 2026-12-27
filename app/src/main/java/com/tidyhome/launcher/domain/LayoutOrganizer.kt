@@ -269,28 +269,43 @@ object LayoutOrganizer {
             .filter { it in byKey && it !in dockKeys }
         val pinnedKeySet = survivingPinnedKeys.toSet()
 
+        val survivingFolders = current.folders.mapNotNull { folder ->
+            val liveMembers = folder.memberComponentKeys
+                .distinct()
+                .filter { it in byKey && it !in dockKeys && it !in pinnedKeySet }
+            if (liveMembers.isEmpty()) null else folder.copy(memberComponentKeys = liveMembers)
+        }
+        val folderMemberKeys = survivingFolders.flatMap { it.memberComponentKeys }.toSet()
+
         val survivingWidgets = current.widgets
             .filter { it.packageName in installedPackages }
             .map { clampWidgetToGrid(it, grid) }
 
         val pinnedApps = survivingPinnedKeys.map { byKey.getValue(it) }
         val unpinnedApps = sortAppsAlphabetically(
-            installedApps.filter { it.componentKey !in dockKeys && it.componentKey !in pinnedKeySet },
+            installedApps.filter {
+                it.componentKey !in dockKeys &&
+                    it.componentKey !in pinnedKeySet &&
+                    it.componentKey !in folderMemberKeys
+            },
         )
 
-        val packed = packAroundReserved(
-            orderedApps = pinnedApps + unpinnedApps,
+        val (packed, placedFolders) = packAppsAndFoldersAroundReserved(
+            pinnedApps = pinnedApps,
+            folders = survivingFolders.sortedBy { it.name.lowercase(Locale.getDefault()) },
+            unpinnedApps = unpinnedApps,
             pinnedKeys = pinnedKeySet,
             widgets = survivingWidgets,
             grid = grid,
         )
-        val pagesAfter = computeTotalPages(packed, survivingWidgets)
+        val pagesAfter = computeTotalPages(packed, survivingWidgets, placedFolders)
 
         return CompactionResult(
             state = LauncherLayoutState(
                 placements = packed,
                 dockItems = survivingDock,
                 pinnedHomeKeys = survivingPinnedKeys,
+                folders = placedFolders,
                 widgets = survivingWidgets,
                 totalPages = pagesAfter,
                 lastCompactedEpochMs = nowMs,

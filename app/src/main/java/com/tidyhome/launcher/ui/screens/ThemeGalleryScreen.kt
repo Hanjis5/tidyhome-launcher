@@ -77,6 +77,7 @@ fun ThemeGalleryScreen(
     sampleApps: List<AppInfo>,
     selectedBundledWallpaperId: String? = null,
     onSelectBundledWallpaper: (String?) -> Unit = {},
+    onCreateThemeClick: () -> Unit = {},
     onApplyTheme: (LauncherTheme) -> Unit,
     onExportTheme: (LauncherTheme) -> Unit,
     onImportThemeClick: () -> Unit,
@@ -113,11 +114,11 @@ fun ThemeGalleryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (selectedTab == 0) "Theme Library" else "Backgrounds",
                         color = onBg,
-                        fontSize = 22.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = fontFamily,
                     )
@@ -125,32 +126,50 @@ fun ThemeGalleryScreen(
                         text = if (selectedTab == 0) "${allThemes.size} themes · shareable .tidytheme.json"
                         else "${BundledWallpapers.all.size} bundled · on-device only",
                         color = muted,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontFamily = fontFamily,
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(primary.copy(alpha = 0.20f))
+                            .border(1.dp, primary.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                            .clickable { onCreateThemeClick() }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "+ New",
+                            color = primary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = fontFamily,
+                        )
+                    }
+
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(18.dp))
                             .background(surface)
                             .border(1.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                             .clickable { onImportThemeClick() }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.FileDownload,
                             contentDescription = "Import theme",
                             tint = primary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "Import",
                             color = onBg,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = fontFamily,
                         )

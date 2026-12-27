@@ -44,6 +44,7 @@ data class LauncherUiState(
     val isDefaultLauncher: Boolean = false,
     val homeResetSignal: Int = 0,
     val pendingWallpaperOffer: BundledWallpaper? = null,
+    val canUndoAutoFolder: Boolean = false,
 ) {
     val allThemes: List<LauncherTheme>
         get() = BundledThemes.all + customThemes
@@ -64,18 +65,21 @@ data class LauncherUiState(
             grid = effectiveGrid,
             declaredPages = layout.totalPages,
             widgets = layout.widgets,
+            folders = layout.folders,
         )
 }
 
 sealed class LauncherEvent {
     data class Toast(val message: String) : LauncherEvent()
     data class ShareThemeFile(val file: File, val themeName: String) : LauncherEvent()
+    data class ShareBackupFile(val file: File) : LauncherEvent()
     data class DeleteAppWidgetId(val appWidgetId: Int) : LauncherEvent()
 }
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
     private val appRepository = AppRepository(application)
     private val store = LauncherStore(application)
+    private var previousLayoutBeforeAutoFolder: LauncherLayoutState? = null
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -447,6 +451,189 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             _uiState.update { it.copy(customThemes = updatedList, settings = fallbackSettings) }
             _events.emit(LauncherEvent.Toast("Deleted \"${theme.name}\""))
+        }
+    }
+
+    fun saveCustomTheme(theme: LauncherTheme) {
+        viewModelScope.launch {
+            val safeCopy = if (BundledThemes.byId(theme.id) != null) {
+                theme.copy(id = "custom-${System.currentTimeMillis() % 100000}")
+            } else theme
+            store.saveCustomTheme(safeCopy)
+            val updatedList = store.loadCustomThemes()
+            val newSettings = _uiState.value.settings.copy(activeThemeId = safeCopy.id)
+            store.saveSettings(newSettings)
+            _uiState.update { it.copy(customThemes = updatedList, settings = newSettings) }
+            _events.emit(LauncherEvent.Toast("Saved & applied \"${safeCopy.name}\""))
+        }
+    }
+
+    fun autoFolderByCategory() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            previousLayoutBeforeAutoFolder = state.layout
+            val updated = LayoutOrganizer.autoFolderByCategory(
+                current = state.layout,
+                installedApps = state.installedApps,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated, canUndoAutoFolder = true) }
+            _events.emit(LauncherEvent.Toast("Grouped into ${updated.folders.size} folder(s) · Undo available in Settings"))
+        }
+    }
+
+    fun undoAutoFolder() {
+        viewModelScope.launch {
+            val prev = previousLayoutBeforeAutoFolder
+            val state = _uiState.value
+            val restored = if (prev != null) {
+                LayoutOrganizer.reconcile(
+                    current = prev,
+                    installedApps = state.installedApps,
+                    grid = state.effectiveGrid,
+                    autoCompact = state.settings.autoCompactOnPackageChange,
+                    keepDockSeparate = state.settings.keepDockSeparateFromHome,
+                )
+            } else {
+                LayoutOrganizer.ungroupAllFolders(
+                    current = state.layout,
+                    installedApps = state.installedApps,
+                    grid = state.effectiveGrid,
+                    keepDockSeparate = state.settings.keepDockSeparateFromHome,
+                )
+            }
+            previousLayoutBeforeAutoFolder = null
+            store.saveLayout(restored)
+            _uiState.update { it.copy(layout = restored, canUndoAutoFolder = false) }
+            _events.emit(LauncherEvent.Toast("Undid auto-folders"))
+        }
+    }
+
+    fun renameFolder(folderId: String, newName: String) {
+        viewModelScope.launch {
+            val updated = LayoutOrganizer.renameFolder(_uiState.value.layout, folderId, newName)
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+        }
+    }
+
+    fun removeAppFromFolder(folderId: String, componentKey: String) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val updated = LayoutOrganizer.removeAppFromFolder(
+                current = state.layout,
+                installedApps = state.installedApps,
+                folderId = folderId,
+                componentKey = componentKey,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+            _events.emit(LauncherEvent.Toast("Removed app from folder"))
+        }
+    }
+
+    fun mergeFolders(sourceFolderId: String, targetFolderId: String) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val updated = LayoutOrganizer.mergeFolders(
+                current = state.layout,
+                installedApps = state.installedApps,
+                sourceFolderId = sourceFolderId,
+                targetFolderId = targetFolderId,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+            _events.emit(LauncherEvent.Toast("Folders merged"))
+        }
+    }
+
+    fun splitFolder(folderId: String) {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val updated = LayoutOrganizer.splitFolder(
+                current = state.layout,
+                installedApps = state.installedApps,
+                folderId = folderId,
+                grid = state.effectiveGrid,
+                keepDockSeparate = state.settings.keepDockSeparateFromHome,
+            )
+            store.saveLayout(updated)
+            _uiState.update { it.copy(layout = updated) }
+            _events.emit(LauncherEvent.Toast("Folder ungrouped"))
+        }
+    }
+
+    fun setContextOverride(override: com.tidyhome.launcher.model.DayContext?) {
+        val current = _uiState.value.settings
+        updateSettings(current.copy(contextConfig = current.contextConfig.copy(manualOverride = override)))
+    }
+
+    fun exportFullBackup() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            val bundle = com.tidyhome.launcher.model.LauncherBackupBundle(
+                exportedAtEpochMs = System.currentTimeMillis(),
+                layout = state.layout,
+                settings = state.settings,
+                activeThemeSnapshot = state.activeTheme,
+                customThemes = state.customThemes,
+            )
+            val file = store.writeShareableBackupFile(bundle)
+            _events.emit(LauncherEvent.ShareBackupFile(file))
+        }
+    }
+
+    fun importFullBackupFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        .orEmpty()
+                }.getOrDefault("")
+            }
+            val state = _uiState.value
+            when (
+                val result = com.tidyhome.launcher.data.LayoutBackupSerializer.decodeAndRestore(
+                    rawJson = raw,
+                    installedApps = state.installedApps,
+                    grid = state.effectiveGrid,
+                )
+            ) {
+                is com.tidyhome.launcher.data.BackupImportResult.Failure -> {
+                    _events.emit(LauncherEvent.Toast(result.reason))
+                }
+                is com.tidyhome.launcher.data.BackupImportResult.Success -> {
+                    // Restore custom themes from backup
+                    result.bundle.customThemes.forEach { store.saveCustomTheme(it) }
+                    if (BundledThemes.byId(result.bundle.activeThemeSnapshot.id) == null) {
+                        store.saveCustomTheme(result.bundle.activeThemeSnapshot)
+                    }
+                    store.saveSettings(result.bundle.settings)
+                    store.saveLayout(result.restoredLayout)
+                    val refreshedCustom = store.loadCustomThemes()
+                    _uiState.update {
+                        it.copy(
+                            layout = result.restoredLayout,
+                            settings = result.bundle.settings,
+                            customThemes = refreshedCustom,
+                        )
+                    }
+                    val msg = if (result.skippedMissingCount > 0) {
+                        "Restored backup · skipped ${result.skippedMissingCount} missing app(s)"
+                    } else {
+                        "Restored full backup cleanly"
+                    }
+                    _events.emit(LauncherEvent.Toast(msg))
+                }
+            }
         }
     }
 }

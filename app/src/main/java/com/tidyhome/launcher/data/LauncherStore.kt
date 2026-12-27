@@ -98,6 +98,13 @@ class LauncherStore(private val context: Context) {
         file
     }
 
+    suspend fun writeShareableBackupFile(bundle: com.tidyhome.launcher.model.LauncherBackupBundle): File = withContext(Dispatchers.IO) {
+        val shareDir = File(context.cacheDir, "themes").apply { mkdirs() }
+        val file = File(shareDir, "tidyhome-backup${com.tidyhome.launcher.model.LauncherBackupBundle.FILE_EXTENSION}")
+        atomicWrite(file, LayoutBackupSerializer.encode(bundle))
+        file
+    }
+
     private fun atomicWrite(target: File, content: String) {
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "${target.name}.tmp")

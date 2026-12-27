@@ -35,19 +35,25 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tidyhome.launcher.data.BundledThemes
 import com.tidyhome.launcher.model.AppInfo
+import com.tidyhome.launcher.model.HomeFolder
 import com.tidyhome.launcher.model.WidgetPlacement
+import com.tidyhome.launcher.ui.components.FolderDialog
+import com.tidyhome.launcher.ui.components.WallpaperOfferDialog
 import com.tidyhome.launcher.ui.components.WidgetPickerDialog
 import com.tidyhome.launcher.ui.components.WidgetProviderOption
 import com.tidyhome.launcher.ui.screens.AppDrawerSheet
 import com.tidyhome.launcher.ui.screens.HomeScreen
 import com.tidyhome.launcher.ui.screens.SettingsSheet
+import com.tidyhome.launcher.ui.screens.ThemeCreatorScreen
 import com.tidyhome.launcher.ui.screens.ThemeGalleryScreen
 import com.tidyhome.launcher.ui.theme.TidyHomeTheme
+import java.time.LocalTime
 
 private enum class OverlayScreen {
     NONE,
     DRAWER,
     THEMES,
+    THEME_CREATOR,
     SETTINGS,
 }
 
@@ -56,25 +62,45 @@ fun TidyHomeRoot(
     viewModel: LauncherViewModel,
     widgetProviders: List<AppWidgetProviderInfo>,
     widgetViewFactory: (WidgetPlacement) -> AppWidgetHostView?,
+    isScreenActive: Boolean = true,
     onBindWidgetRequested: (option: WidgetProviderOption, page: Int, row: Int, col: Int) -> Unit,
     onRequestDefaultLauncher: () -> Unit,
     onRequestUsageAccess: () -> Unit,
+    onRequestAccessibilitySettings: () -> Unit = {},
+    onDoubleTapLock: () -> Unit = {},
+    onSwipeDownNotifications: () -> Unit = {},
     onImportThemeClick: () -> Unit,
+    onImportBackupClick: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf(OverlayScreen.NONE) }
     var selectedAppForMenu by remember { mutableStateOf<AppInfo?>(null) }
+    var selectedFolder by remember { mutableStateOf<HomeFolder?>(null) }
     var selectedWidgetForMenu by remember { mutableStateOf<WidgetPlacement?>(null) }
     var widgetPickerTarget by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val bundledIds = remember { BundledThemes.all.map { it.id }.toSet() }
 
-    // Home button fix: close drawer, galleries, settings, and dialogs whenever Home is pressed
+    val activeContext = remember(state.settings.contextConfig) {
+        if (!state.settings.contextConfig.enabled) null
+        else state.settings.contextConfig.activeContext(LocalTime.now().hour)
+    }
+    val contextApps = remember(activeContext, state.settings.contextConfig, state.appsByKey, state.sortedApps) {
+        if (activeContext == null) emptyList()
+        else {
+            val chosenKeys = state.settings.contextConfig.appsByContext[activeContext.name].orEmpty()
+            if (chosenKeys.isNotEmpty()) chosenKeys.mapNotNull { state.appsByKey[it] }
+            else emptyList()
+        }
+    }
+
+    // Home button fix: close drawer, galleries, creator, settings, and dialogs whenever Home is pressed
     LaunchedEffect(state.homeResetSignal) {
         if (state.homeResetSignal > 0) {
             overlay = OverlayScreen.NONE
             selectedAppForMenu = null
+            selectedFolder = null
             selectedWidgetForMenu = null
             widgetPickerTarget = null
         }
@@ -85,15 +111,18 @@ fun TidyHomeRoot(
             when (event) {
                 is LauncherEvent.Toast -> snackbarHostState.showSnackbar(event.message)
                 is LauncherEvent.ShareThemeFile,
+                is LauncherEvent.ShareBackupFile,
                 is LauncherEvent.DeleteAppWidgetId,
                 -> Unit // Handled by MainActivity
             }
         }
     }
 
-    BackHandler(enabled = overlay != OverlayScreen.NONE || widgetPickerTarget != null) {
+    BackHandler(enabled = overlay != OverlayScreen.NONE || widgetPickerTarget != null || selectedFolder != null) {
         when {
+            selectedFolder != null -> selectedFolder = null
             widgetPickerTarget != null -> widgetPickerTarget = null
+            overlay == OverlayScreen.THEME_CREATOR -> overlay = OverlayScreen.THEMES
             else -> overlay = OverlayScreen.NONE
         }
     }
@@ -113,12 +142,20 @@ fun TidyHomeRoot(
                 selectedBundledWallpaperId = state.settings.selectedBundledWallpaperId,
                 allAppsForSearch = state.sortedApps,
                 mostUsedApps = state.mostUsedApps,
+                activeContextLabel = activeContext,
+                contextApps = contextApps,
+                gestures = state.settings.gestures,
+                showCroissantRover = state.settings.croissantRoverLiveBgEnabled,
+                isScreenActive = isScreenActive && overlay == OverlayScreen.NONE,
                 widgetViewFactory = widgetViewFactory,
                 onAppClick = { viewModel.launchApp(it) },
                 onAppLongClick = { selectedAppForMenu = it },
+                onFolderClick = { selectedFolder = it },
                 onEmptyCellLongClick = { page, row, col ->
                     widgetPickerTarget = Triple(page, row, col)
                 },
+                onDoubleTapEmptySpace = onDoubleTapLock,
+                onSwipeDownNotifications = onSwipeDownNotifications,
                 onWidgetManageClick = { selectedWidgetForMenu = it },
                 onOpenDrawer = { overlay = OverlayScreen.DRAWER },
                 onSortAndCompact = { viewModel.sortAndCompact() },
@@ -158,6 +195,7 @@ fun TidyHomeRoot(
                     sampleApps = state.sortedApps,
                     selectedBundledWallpaperId = state.settings.selectedBundledWallpaperId,
                     onSelectBundledWallpaper = { viewModel.selectBundledWallpaper(it) },
+                    onCreateThemeClick = { overlay = OverlayScreen.THEME_CREATOR },
                     onApplyTheme = { viewModel.applyTheme(it) },
                     onExportTheme = { viewModel.exportTheme(it) },
                     onImportThemeClick = onImportThemeClick,
@@ -166,8 +204,22 @@ fun TidyHomeRoot(
                 )
             }
 
+            AnimatedVisibility(
+                visible = overlay == OverlayScreen.THEME_CREATOR,
+                enter = fadeIn() + slideInVertically { it / 6 },
+                exit = fadeOut() + slideOutVertically { it / 6 },
+            ) {
+                ThemeCreatorScreen(
+                    baseTheme = state.activeTheme,
+                    sampleApps = state.sortedApps,
+                    onSaveTheme = { viewModel.saveCustomTheme(it) },
+                    onExportTheme = { viewModel.exportTheme(it) },
+                    onDismiss = { overlay = OverlayScreen.THEMES },
+                )
+            }
+
             state.pendingWallpaperOffer?.let { offeredWallpaper ->
-                com.tidyhome.launcher.ui.components.WallpaperOfferDialog(
+                WallpaperOfferDialog(
                     theme = state.activeTheme,
                     wallpaper = offeredWallpaper,
                     onAccept = { viewModel.acceptWallpaperOffer() },
@@ -187,14 +239,22 @@ fun TidyHomeRoot(
                     isDefaultLauncher = state.isDefaultLauncher,
                     hasUsageAccess = state.hasUsageAccess,
                     pinnedCount = state.layout.pinnedHomeKeys.size,
+                    folderCount = state.layout.folders.size,
+                    canUndoAutoFolder = state.canUndoAutoFolder,
                     widgetCount = state.layout.widgets.size,
                     appCount = state.installedApps.size,
                     pageCount = state.layout.totalPages,
                     gapCount = state.gapCount,
                     onRequestDefaultLauncher = onRequestDefaultLauncher,
                     onRequestUsageAccess = onRequestUsageAccess,
+                    onRequestAccessibilitySettings = onRequestAccessibilitySettings,
                     onUpdateSettings = { viewModel.updateSettings(it) },
                     onSortAndCompact = { viewModel.sortAndCompact() },
+                    onAutoFolder = { viewModel.autoFolderByCategory() },
+                    onUndoAutoFolder = { viewModel.undoAutoFolder() },
+                    onSetContextOverride = { viewModel.setContextOverride(it) },
+                    onExportBackup = { viewModel.exportFullBackup() },
+                    onImportBackup = onImportBackupClick,
                     onOpenWidgetPicker = { widgetPickerTarget = Triple(0, 0, 0) },
                     onOpenThemes = { overlay = OverlayScreen.THEMES },
                     onDismiss = { overlay = OverlayScreen.NONE },
@@ -207,6 +267,29 @@ fun TidyHomeRoot(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 104.dp, start = 16.dp, end = 16.dp),
             )
+
+            // Open Folder Dialog
+            selectedFolder?.let { folder ->
+                val liveFolder = state.layout.folders.firstOrNull { it.id == folder.id }
+                if (liveFolder == null) {
+                    selectedFolder = null
+                } else {
+                    val memberApps = liveFolder.memberComponentKeys.mapNotNull { state.appsByKey[it] }
+                    val others = state.layout.folders.filterNot { it.id == liveFolder.id }
+                    FolderDialog(
+                        folder = liveFolder,
+                        memberApps = memberApps,
+                        otherFolders = others,
+                        theme = state.activeTheme,
+                        onLaunchApp = { viewModel.launchApp(it) },
+                        onRemoveApp = { viewModel.removeAppFromFolder(liveFolder.id, it.componentKey) },
+                        onRenameFolder = { viewModel.renameFolder(liveFolder.id, it) },
+                        onMergeInto = { targetId -> viewModel.mergeFolders(liveFolder.id, targetId) },
+                        onSplitFolder = { viewModel.splitFolder(liveFolder.id) },
+                        onDismiss = { selectedFolder = null },
+                    )
+                }
+            }
 
             // Widget Picker Dialog
             widgetPickerTarget?.let { (page, row, col) ->

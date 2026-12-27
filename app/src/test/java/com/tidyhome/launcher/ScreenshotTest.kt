@@ -298,4 +298,63 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test
+    fun phase2_autofolders_context_and_rover() {
+        val theme = BundledThemes.croissantRover
+        val base = pinnedAndWidgetLayout().copy(widgets = emptyList())
+        val foldered = LayoutOrganizer.autoFolderByCategory(base, sampleApps, grid, keepDockSeparate = true)
+        val contextApps = listOf(
+            sampleApps.first { it.label == "Spotify" },
+            sampleApps.first { it.label == "YouTube" },
+            sampleApps.first { it.label == "Maps" },
+            sampleApps.first { it.label == "Notes" },
+        )
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = foldered,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    selectedBundledWallpaperId = "wp_croissant_rover",
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    activeContextLabel = com.tidyhome.launcher.model.DayContext.EVENING,
+                    contextApps = contextApps,
+                    showCroissantRover = true,
+                    isScreenActive = true,
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "6:15",
+                    dateTextOverride = "Sat, Dec 26",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun phase2_theme_creator() {
+        val base = BundledThemes.croissantRover
+        paparazzi.snapshot {
+            TidyHomeTheme(base) {
+                com.tidyhome.launcher.ui.screens.ThemeCreatorScreen(
+                    baseTheme = base,
+                    sampleApps = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    onSaveTheme = {},
+                    onExportTheme = {},
+                    onDismiss = {},
+                )
+            }
+        }
+    }
 }
