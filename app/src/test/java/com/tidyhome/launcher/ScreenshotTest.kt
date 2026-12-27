@@ -571,4 +571,38 @@ class ScreenshotTest {
         val theme = base.copy(icons = base.icons.copy(themedIcons = true))
         renderThemeWithWallpaper(theme)
     }
+
+    @Test
+    fun v073_system_colors_hint_card() {
+        val base = BundledThemes.horror
+        val theme = base.copy(icons = base.icons.copy(themedIcons = true))
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = compacted,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    selectedBundledWallpaperId = theme.wallpaper.recommendedWallpaperId,
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    showSystemColorsHint = true,
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "9:37",
+                    dateTextOverride = "Sat, Dec 26",
+                )
+            }
+        }
+    }
 }

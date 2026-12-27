@@ -142,6 +142,9 @@ fun HomeScreen(
     onOpenQuickToggle: (String) -> Unit = {},
     onLocalNoteChange: (String) -> Unit = {},
     onAutoFolder: () -> Unit = {},
+    showSystemColorsHint: Boolean = false,
+    onOpenWallpaperAndStyle: () -> Unit = {},
+    onDismissSystemColorsHint: () -> Unit = {},
     clockTextOverride: String? = null,
     dateTextOverride: String? = null,
     modifier: Modifier = Modifier,
@@ -343,6 +346,18 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+
+            // Non-intrusive hint card after applying a theme wallpaper (one-tap deep-link to Wallpaper & style)
+            if (showSystemColorsHint) {
+                com.tidyhome.launcher.ui.components.SystemColorsHintCard(
+                    theme = theme,
+                    onOpenWallpaperAndStyle = onOpenWallpaperAndStyle,
+                    onDismiss = onDismissSystemColorsHint,
+                    modifier = Modifier
+                        .padding(horizontal = theme.grid.pageHorizontalPaddingDp.dp)
+                        .padding(bottom = 6.dp),
+                )
             }
 
             // Header clock + quick actions

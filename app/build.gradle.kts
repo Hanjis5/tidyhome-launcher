@@ -14,8 +14,8 @@ android {
         applicationId = "com.tidyhome.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.7.2-extraction-proof"
+        versionCode = 22
+        versionName = "0.7.3-one-tap-theme"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

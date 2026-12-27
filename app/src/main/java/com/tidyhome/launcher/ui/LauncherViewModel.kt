@@ -44,6 +44,8 @@ data class LauncherUiState(
     val isDefaultLauncher: Boolean = false,
     val homeResetSignal: Int = 0,
     val pendingWallpaperOffer: BundledWallpaper? = null,
+    val isThemeApplyOffer: Boolean = false,
+    val showSystemColorsHint: Boolean = false,
     val canUndoAutoFolder: Boolean = false,
     val dynamicMaterialYouTheme: LauncherTheme? = null,
     val hasCalendarPermission: Boolean = false,
@@ -499,6 +501,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     settings = newSettings,
                     layout = reconciled,
                     pendingWallpaperOffer = offer,
+                    isThemeApplyOffer = offer != null,
                 )
             }
             _events.emit(LauncherEvent.Toast("Applied ${theme.name}"))
@@ -511,19 +514,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         val wp = BundledWallpapers.byId(wallpaperId) ?: return
-        _uiState.update { it.copy(pendingWallpaperOffer = wp) }
+        _uiState.update { it.copy(pendingWallpaperOffer = wp, isThemeApplyOffer = false) }
     }
 
     fun acceptWallpaperOffer(applyHome: Boolean = true, applyLock: Boolean = false) {
         val offer = _uiState.value.pendingWallpaperOffer ?: return
-        _uiState.update { it.copy(pendingWallpaperOffer = null) }
+        _uiState.update { it.copy(pendingWallpaperOffer = null, isThemeApplyOffer = false) }
         viewModelScope.launch {
+            var sysHomeOk = true
+            var lockOk = true
             if (applyHome) {
                 val newSettings = _uiState.value.settings.copy(selectedBundledWallpaperId = offer.id)
                 store.saveSettings(newSettings)
-                _uiState.update { it.copy(settings = newSettings) }
+                _uiState.update { it.copy(settings = newSettings, showSystemColorsHint = true) }
+                sysHomeOk = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val wm = android.app.WallpaperManager.getInstance(getApplication())
+                        wm.setResource(offer.drawableRes, android.app.WallpaperManager.FLAG_SYSTEM)
+                        true
+                    }.getOrDefault(false)
+                }
             }
-            var lockOk = true
             if (applyLock) {
                 lockOk = withContext(Dispatchers.IO) {
                     runCatching {
@@ -532,20 +543,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         true
                     }.getOrDefault(false)
                 }
+                _uiState.update { it.copy(showSystemColorsHint = true) }
             }
             val msg = when {
-                applyHome && applyLock && lockOk -> "Applied \"${offer.name}\" to Home & Lock screen"
-                applyHome && applyLock -> "Applied to Home (Lock screen not supported on this device)"
+                applyHome && applyLock && sysHomeOk && lockOk -> "Applied \"${offer.name}\" to Home & Lock screen"
+                applyHome && applyLock -> "Applied \"${offer.name}\" (check Wallpaper & style if system didn't update)"
                 applyLock && lockOk -> "Applied \"${offer.name}\" to Lock screen"
                 applyLock -> "Could not update Lock screen wallpaper"
-                else -> "Background: ${offer.name}"
+                else -> "Applied \"${offer.name}\" to Home"
             }
             _events.emit(LauncherEvent.Toast(msg))
         }
     }
 
+    fun dismissSystemColorsHint() {
+        _uiState.update { it.copy(showSystemColorsHint = false) }
+    }
+
     fun declineWallpaperOffer() {
-        _uiState.update { it.copy(pendingWallpaperOffer = null) }
+        _uiState.update { it.copy(pendingWallpaperOffer = null, isThemeApplyOffer = false) }
         viewModelScope.launch {
             _events.emit(LauncherEvent.Toast("Kept your current wallpaper"))
         }

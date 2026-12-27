@@ -259,6 +259,11 @@ fun TidyHomeRoot(
                 },
                 onLocalNoteChange = { viewModel.updateLocalNote(it) },
                 onAutoFolder = { viewModel.autoFolderByCategory() },
+                showSystemColorsHint = state.showSystemColorsHint,
+                onOpenWallpaperAndStyle = {
+                    com.tidyhome.launcher.ui.components.openWallpaperAndStyleSettings(context)
+                },
+                onDismissSystemColorsHint = { viewModel.dismissSystemColorsHint() },
             )
 
             AnimatedVisibility(
@@ -319,9 +324,19 @@ fun TidyHomeRoot(
                 WallpaperOfferDialog(
                     theme = state.activeTheme,
                     wallpaper = offeredWallpaper,
-                    onAccept = { viewModel.acceptWallpaperOffer(applyHome = true, applyLock = false) },
-                    onAcceptLockOnly = { viewModel.acceptWallpaperOffer(applyHome = false, applyLock = true) },
-                    onAcceptBoth = { viewModel.acceptWallpaperOffer(applyHome = true, applyLock = true) },
+                    isThemeApplyFlow = state.isThemeApplyOffer,
+                    onAccept = {
+                        viewModel.acceptWallpaperOffer(applyHome = true, applyLock = false)
+                        if (state.isThemeApplyOffer) overlay = OverlayScreen.NONE
+                    },
+                    onAcceptLockOnly = {
+                        viewModel.acceptWallpaperOffer(applyHome = false, applyLock = true)
+                        if (state.isThemeApplyOffer) overlay = OverlayScreen.NONE
+                    },
+                    onAcceptBoth = {
+                        viewModel.acceptWallpaperOffer(applyHome = true, applyLock = true)
+                        if (state.isThemeApplyOffer) overlay = OverlayScreen.NONE
+                    },
                     onDecline = { viewModel.declineWallpaperOffer() },
                 )
             }
