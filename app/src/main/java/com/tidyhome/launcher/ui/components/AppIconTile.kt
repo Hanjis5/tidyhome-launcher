@@ -102,14 +102,44 @@ fun AppIconTile(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (app.icon != null && !app.icon.isRecycled) {
+                if (theme.icons.themedIcons && app.monochromeIcon != null && !app.monochromeIcon.isRecycled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(theme.colors.surfaceHex.toComposeColor().copy(alpha = 0.92f))
+                            .padding(iconSize * 0.14f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            bitmap = app.monochromeIcon.asImageBitmap(),
+                            contentDescription = app.label,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(primaryColor),
+                        )
+                    }
+                } else if (app.icon != null && !app.icon.isRecycled) {
+                    val effectiveFilter = if (theme.icons.themedIcons) {
+                        remember(primaryColor) {
+                            androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                                androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0.15f) },
+                            )
+                        }
+                    } else colorFilter
                     Image(
                         bitmap = app.icon.asImageBitmap(),
                         contentDescription = app.label,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
-                        colorFilter = colorFilter,
+                        colorFilter = effectiveFilter,
                     )
+                    if (theme.icons.themedIcons) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(primaryColor.copy(alpha = 0.22f)),
+                        )
+                    }
                 } else {
                     val baseColor = Color(app.accentColorArgb)
                     val endColor = Color(
@@ -121,11 +151,11 @@ fun AppIconTile(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                if (theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) {
+                                if (theme.icons.themedIcons || theme.icons.tintMode == IconTintMode.MONOCHROME_TINT) {
                                     Brush.linearGradient(
                                         listOf(
-                                            tintColor.copy(alpha = 0.28f),
-                                            tintColor.copy(alpha = 0.14f),
+                                            theme.colors.surfaceHex.toComposeColor().copy(alpha = 0.95f),
+                                            primaryColor.copy(alpha = 0.24f),
                                         ),
                                     )
                                 } else {

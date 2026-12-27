@@ -131,6 +131,7 @@ data class ThemeIcons(
     val containerBackgroundAlpha: Float = 0.18f,
     val borderWidthDp: Float = 0f,
     val borderColorHex: String = "#475569",
+    val themedIcons: Boolean = false,
 )
 
 @Serializable

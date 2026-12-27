@@ -557,4 +557,18 @@ class ScreenshotTest {
         val theme = base.copy(icons = base.icons.copy(shape = com.tidyhome.launcher.model.IconShapeStyle.HOPLITE_SHIELD))
         renderThemeWithWallpaper(theme)
     }
+
+    @Test
+    fun v071_cohesion_croissant_rover_themed_icons() {
+        val base = BundledThemes.croissantRover
+        val theme = base.copy(icons = base.icons.copy(themedIcons = true))
+        renderThemeWithWallpaper(theme)
+    }
+
+    @Test
+    fun v071_cohesion_horror_themed_icons() {
+        val base = BundledThemes.horror
+        val theme = base.copy(icons = base.icons.copy(themedIcons = true))
+        renderThemeWithWallpaper(theme)
+    }
 }

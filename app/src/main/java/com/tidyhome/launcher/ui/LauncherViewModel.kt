@@ -67,8 +67,14 @@ data class LauncherUiState(
         get() {
             val base = allThemes.firstOrNull { it.id == settings.activeThemeId } ?: BundledThemes.obsidianDark
             val shapeOverride = settings.iconShapeOverride
-            return if (shapeOverride != null) {
-                base.copy(icons = base.icons.copy(shape = shapeOverride))
+            val themedOverride = settings.themedIconsOverride
+            return if (shapeOverride != null || themedOverride != null) {
+                base.copy(
+                    icons = base.icons.copy(
+                        shape = shapeOverride ?: base.icons.shape,
+                        themedIcons = themedOverride ?: base.icons.themedIcons,
+                    ),
+                )
             } else base
         }
 

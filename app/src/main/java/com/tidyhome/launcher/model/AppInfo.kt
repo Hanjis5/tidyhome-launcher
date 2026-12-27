@@ -12,6 +12,7 @@ data class AppInfo(
     val activityName: String,
     val label: String,
     val icon: Bitmap? = null,
+    val monochromeIcon: Bitmap? = null,
     val accentColorArgb: Int = 0xFF6366F1.toInt(),
     val installTimeMs: Long = 0L,
     val sizeBytes: Long = 0L,
@@ -100,5 +101,6 @@ data class LauncherSettings(
     val leftPanelConfig: LeftPanelConfig = LeftPanelConfig(),
     val localNoteText: String = "",
     val iconShapeOverride: IconShapeStyle? = null,
+    val themedIconsOverride: Boolean? = null,
     val defaultLauncherBannerDismissed: Boolean = false,
 )

@@ -45,11 +45,20 @@ class AppRepository(private val context: Context) {
             val cls = activityInfo.name ?: return@mapNotNull null
             val key = "$pkg/$cls"
             val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
+            val rawDrawable = runCatching { info.loadIcon(pm) }.getOrNull()
             val bitmap = iconCache[key] ?: (
-                customIconRepo.loadCustomIconBitmap(key) ?: runCatching {
-                    renderIconBitmap(info.loadIcon(pm))
-                }.getOrNull()
+                customIconRepo.loadCustomIconBitmap(key) ?: rawDrawable?.let {
+                    runCatching { renderIconBitmap(it) }.getOrNull()
+                }
                 )?.also { iconCache[key] = it }
+            val monoBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !customIconRepo.hasCustomIcon(key) &&
+                rawDrawable is android.graphics.drawable.AdaptiveIconDrawable
+            ) {
+                rawDrawable.monochrome?.let { mono ->
+                    runCatching { renderIconBitmap(mono) }.getOrNull()
+                }
+            } else null
 
             val installTime = runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -70,6 +79,7 @@ class AppRepository(private val context: Context) {
                 activityName = cls,
                 label = label,
                 icon = bitmap,
+                monochromeIcon = monoBitmap,
                 accentColorArgb = sampleAccentColor(bitmap, pkg),
                 installTimeMs = installTime,
                 sizeBytes = apkSize,

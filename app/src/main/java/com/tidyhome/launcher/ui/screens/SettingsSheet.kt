@@ -696,6 +696,41 @@ fun SettingsSheet(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Themed Icons (Monochrome)", color = onBg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Pixel-style monochrome tint from the active theme. Falls back gracefully for apps without a monochrome icon layer.",
+                    color = muted,
+                    fontSize = 10.5.sp,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val options = listOf(null to "Default", true to "On", false to "Off")
+                    options.forEach { (value, label) ->
+                        val selected = settings.themedIconsOverride == value
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .clickable { onUpdateSettings(settings.copy(themedIconsOverride = value)) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) primary else onBg,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
             }
 
             // Custom Icons & Icon Packs (PNG, WebP, JPEG, GIF, BMP, .zip, Android APK packs)

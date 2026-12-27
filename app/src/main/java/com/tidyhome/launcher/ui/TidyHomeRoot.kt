@@ -75,6 +75,23 @@ fun TidyHomeRoot(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
+    val activeTheme = state.activeTheme
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val bgArgb = com.tidyhome.launcher.data.NotificationThemeHelper.parseAccentArgb(activeTheme.colors.backgroundHex)
+        val primaryArgb = com.tidyhome.launcher.data.NotificationThemeHelper.parseAccentArgb(activeTheme.colors.primaryHex)
+        val surfaceArgb = com.tidyhome.launcher.data.NotificationThemeHelper.parseAccentArgb(activeTheme.colors.surfaceHex)
+        val statusBarArgb = androidx.core.graphics.ColorUtils.blendARGB(bgArgb, primaryArgb, 0.14f)
+        val navBarArgb = androidx.core.graphics.ColorUtils.blendARGB(bgArgb, surfaceArgb, 0.35f)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = statusBarArgb
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = navBarArgb
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !activeTheme.isDark
+        controller.isAppearanceLightNavigationBars = !activeTheme.isDark
+    }
     var overlay by remember { mutableStateOf(OverlayScreen.NONE) }
     var selectedAppForMenu by remember { mutableStateOf<AppInfo?>(null) }
     var selectedFolder by remember { mutableStateOf<HomeFolder?>(null) }
