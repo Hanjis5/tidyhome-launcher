@@ -35,5 +35,8 @@ class TidyHomeAccessibilityService : AccessibilityService() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
             return instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true
         }
+
+        fun expandNotificationsNow(): Boolean =
+            instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) == true
     }
 }

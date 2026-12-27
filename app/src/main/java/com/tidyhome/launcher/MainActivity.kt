@@ -200,12 +200,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun expandNotificationsShade() {
-        runCatching {
-            val statusBarService = getSystemService("statusbar")
+        // 1. Official public API when optional AccessibilityService is enabled (works on all modern Pixels)
+        if (TidyHomeAccessibilityService.expandNotificationsNow()) return
+
+        // 2. Fallback via EXPAND_STATUS_BAR + StatusBarManager reflection
+        val expanded = runCatching {
+            val statusBarService = getSystemService("statusbar") ?: return@runCatching false
             val clazz = Class.forName("android.app.StatusBarManager")
             clazz.getMethod("expandNotificationsPanel").invoke(statusBarService)
-        }.onFailure {
-            Toast.makeText(this, "Could not expand notifications on this Android build", Toast.LENGTH_SHORT).show()
+            true
+        }.getOrDefault(false)
+
+        if (!expanded) {
+            Toast.makeText(
+                this,
+                "Enable TidyHome in Accessibility Settings to swipe down for notifications",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 
