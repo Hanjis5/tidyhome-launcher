@@ -81,6 +81,23 @@ fun TidyHomeRoot(
     var selectedWidgetForMenu by remember { mutableStateOf<WidgetPlacement?>(null) }
     var widgetPickerTarget by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     var showNewsFeedSettings by remember { mutableStateOf(false) }
+    var pendingIconTargetApp by remember { mutableStateOf<AppInfo?>(null) }
+    val singleIconPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val target = pendingIconTargetApp
+        pendingIconTargetApp = null
+        if (uri != null && target != null) {
+            viewModel.importCustomIcon(uri, target)
+        }
+    }
+    val zipIconPackPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importZipIconPack(uri)
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val bundledIds = remember { BundledThemes.all.map { it.id }.toSet() }
@@ -294,6 +311,13 @@ fun TidyHomeRoot(
                     onOpenWidgetPicker = { widgetPickerTarget = Triple(0, 0, 0) },
                     onAddLeftPanelWidget = { showNewsFeedSettings = true },
                     installedApps = state.sortedApps,
+                    installedIconPacks = state.installedIconPacks,
+                    customIconCount = state.customIconCount,
+                    onImportZipIconPack = {
+                        zipIconPackPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    },
+                    onApplyIconPack = { pkg, label -> viewModel.applyInstalledIconPack(pkg, label) },
+                    onResetAllCustomIcons = { viewModel.resetAllCustomIcons() },
                     onOpenThemes = { overlay = OverlayScreen.THEMES },
                     onDismiss = { overlay = OverlayScreen.NONE },
                 )
@@ -452,6 +476,27 @@ fun TidyHomeRoot(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(if (pinnedDock) "Unpin from dock" else "Pin to dock")
+                            }
+                            TextButton(
+                                onClick = {
+                                    pendingIconTargetApp = app
+                                    singleIconPicker.launch(arrayOf("image/png", "image/webp", "image/jpeg", "image/gif", "image/bmp", "image/*"))
+                                    selectedAppForMenu = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Change icon (PNG / WebP / JPG / GIF)")
+                            }
+                            if (viewModel.hasCustomIcon(app.componentKey)) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel.resetCustomIcon(app)
+                                        selectedAppForMenu = null
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Reset custom icon")
+                                }
                             }
                             TextButton(
                                 onClick = {

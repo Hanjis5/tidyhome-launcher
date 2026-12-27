@@ -82,6 +82,11 @@ fun SettingsSheet(
     onOpenWidgetPicker: () -> Unit,
     onAddLeftPanelWidget: () -> Unit = {},
     installedApps: List<com.tidyhome.launcher.model.AppInfo> = emptyList(),
+    installedIconPacks: List<com.tidyhome.launcher.data.InstalledIconPack> = emptyList(),
+    customIconCount: Int = 0,
+    onImportZipIconPack: () -> Unit = {},
+    onApplyIconPack: (String, String) -> Unit = { _, _ -> },
+    onResetAllCustomIcons: () -> Unit = {},
     onOpenThemes: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -693,6 +698,59 @@ fun SettingsSheet(
                                 maxLines = 1,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             )
+                        }
+                    }
+                }
+            }
+
+            // Custom Icons & Icon Packs (PNG, WebP, JPEG, GIF, BMP, .zip, Android APK packs)
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                Text("Custom Icons & Icon Packs", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Formats: PNG, WebP, JPEG, GIF, BMP, .zip packs (matched by app name), and installed Android icon packs (Nova / ADW / Go). Long-press any app to change its individual icon.",
+                    color = muted,
+                    fontSize = 11.5.sp,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onImportZipIconPack,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Import .zip pack", color = primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (customIconCount > 0) {
+                        OutlinedButton(onClick = onResetAllCustomIcons) {
+                            Text("Reset ($customIconCount)", color = onBg, fontSize = 12.sp)
+                        }
+                    }
+                }
+                if (installedIconPacks.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Installed icon packs", color = muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    installedIconPacks.forEach { pack ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(onBg.copy(alpha = 0.05f))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pack.label, color = onBg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Text(pack.packageName, color = muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                            OutlinedButton(onClick = { onApplyIconPack(pack.packageName, pack.label) }) {
+                                Text("Apply", color = primary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

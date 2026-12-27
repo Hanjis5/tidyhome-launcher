@@ -49,6 +49,8 @@ data class LauncherUiState(
     val newsArticles: List<com.tidyhome.launcher.model.NewsArticle> = emptyList(),
     val newsLoading: Boolean = false,
     val newsStatusMessage: String? = null,
+    val installedIconPacks: List<com.tidyhome.launcher.data.InstalledIconPack> = emptyList(),
+    val customIconCount: Int = 0,
 ) {
     val allThemes: List<LauncherTheme>
         get() {
@@ -97,6 +99,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val appRepository = AppRepository(application)
     private val store = LauncherStore(application)
     private val newsRepo = com.tidyhome.launcher.data.NewsFeedRepository(application)
+    private val customIconRepo = com.tidyhome.launcher.data.CustomIconRepository(application)
     private var previousLayoutBeforeAutoFolder: LauncherLayoutState? = null
 
     private val _uiState = MutableStateFlow(LauncherUiState())
@@ -107,6 +110,72 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refreshAll(initialLoad = true)
+    }
+
+    fun hasCustomIcon(componentKey: String): Boolean = customIconRepo.hasCustomIcon(componentKey)
+
+    fun importCustomIcon(uri: Uri, app: AppInfo) {
+        viewModelScope.launch {
+            val result = customIconRepo.importSingleIcon(uri, app.componentKey)
+            result.onSuccess {
+                appRepository.clearIconCacheForPackage(app.packageName)
+                refreshAll()
+                _events.emit(LauncherEvent.Toast("Updated icon for ${app.label}"))
+            }.onFailure { err ->
+                _events.emit(LauncherEvent.Toast(err.message ?: "Could not import icon"))
+            }
+        }
+    }
+
+    fun resetCustomIcon(app: AppInfo) {
+        viewModelScope.launch {
+            customIconRepo.clearCustomIcon(app.componentKey)
+            appRepository.clearIconCacheForPackage(app.packageName)
+            refreshAll()
+            _events.emit(LauncherEvent.Toast("Reset icon for ${app.label}"))
+        }
+    }
+
+    fun importZipIconPack(uri: Uri) {
+        viewModelScope.launch {
+            _events.emit(LauncherEvent.Toast("Importing icon pack…"))
+            val result = customIconRepo.importZipIconPack(uri, _uiState.value.installedApps)
+            result.onSuccess { count ->
+                appRepository.clearAllIconCache()
+                refreshAll()
+                _events.emit(
+                    LauncherEvent.Toast(
+                        if (count > 0) "Applied $count custom icons from zip!"
+                        else "Zip imported, but no filenames matched your apps. Try renaming files to app names or picking individually.",
+                    ),
+                )
+            }.onFailure { err ->
+                _events.emit(LauncherEvent.Toast(err.message ?: "Could not import icon pack zip"))
+            }
+        }
+    }
+
+    fun applyInstalledIconPack(packPackageName: String, packLabel: String) {
+        viewModelScope.launch {
+            _events.emit(LauncherEvent.Toast("Applying $packLabel…"))
+            val result = customIconRepo.applyInstalledIconPack(packPackageName, _uiState.value.installedApps)
+            result.onSuccess { count ->
+                appRepository.clearAllIconCache()
+                refreshAll()
+                _events.emit(LauncherEvent.Toast("Applied $count icons from $packLabel"))
+            }.onFailure { err ->
+                _events.emit(LauncherEvent.Toast(err.message ?: "Could not apply $packLabel"))
+            }
+        }
+    }
+
+    fun resetAllCustomIcons() {
+        viewModelScope.launch {
+            val count = customIconRepo.clearAllCustomIcons()
+            appRepository.clearAllIconCache()
+            refreshAll()
+            _events.emit(LauncherEvent.Toast("Reset $count custom icon(s)"))
+        }
     }
 
     fun refreshNewsFeed() {
@@ -210,6 +279,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             val cachedArticles = if (initialLoad) newsRepo.loadCachedArticles() else _uiState.value.newsArticles
+            val iconPacks = withContext(Dispatchers.IO) { customIconRepo.listInstalledIconPacks() }
+            val customIconsCount = withContext(Dispatchers.IO) { customIconRepo.customIconCount() }
 
             _uiState.update {
                 it.copy(
@@ -224,6 +295,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     customThemes = customThemes,
                     dynamicMaterialYouTheme = dynamicMaterialYou,
                     newsArticles = cachedArticles,
+                    installedIconPacks = iconPacks,
+                    customIconCount = customIconsCount,
                 )
             }
             if (initialLoad && settings.leftPanelConfig.mode == com.tidyhome.launcher.model.LeftPanelMode.NEWS_FEED) {

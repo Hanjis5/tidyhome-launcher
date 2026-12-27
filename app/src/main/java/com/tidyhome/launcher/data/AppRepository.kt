@@ -21,6 +21,11 @@ class AppRepository(private val context: Context) {
     private val pm: PackageManager = context.packageManager
     private val iconCache = ConcurrentHashMap<String, Bitmap>()
     private val selfPackage = context.packageName
+    private val customIconRepo = CustomIconRepository(context)
+
+    fun clearAllIconCache() {
+        iconCache.clear()
+    }
 
     suspend fun loadLaunchableApps(): List<AppInfo> = withContext(Dispatchers.IO) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -40,9 +45,11 @@ class AppRepository(private val context: Context) {
             val cls = activityInfo.name ?: return@mapNotNull null
             val key = "$pkg/$cls"
             val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifBlank { pkg }
-            val bitmap = iconCache[key] ?: runCatching {
-                renderIconBitmap(info.loadIcon(pm))
-            }.getOrNull()?.also { iconCache[key] = it }
+            val bitmap = iconCache[key] ?: (
+                customIconRepo.loadCustomIconBitmap(key) ?: runCatching {
+                    renderIconBitmap(info.loadIcon(pm))
+                }.getOrNull()
+                )?.also { iconCache[key] = it }
 
             val installTime = runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

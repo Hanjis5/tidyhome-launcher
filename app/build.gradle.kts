@@ -14,8 +14,8 @@ android {
         applicationId = "com.tidyhome.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.6.1-lock-wallpaper"
+        versionCode = 18
+        versionName = "0.6.2-custom-icons"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
