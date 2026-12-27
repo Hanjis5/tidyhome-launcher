@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TidyHome</string>
+    <string name="accessibility_lock_description">Optional: allows TidyHome double-tap gesture to lock your screen. Reads no screen content.</string>
 </resources>
