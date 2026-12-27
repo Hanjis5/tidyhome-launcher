@@ -14,8 +14,8 @@ android {
         applicationId = "com.tidyhome.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.5.6-notifications-fix"
+        versionCode = 13
+        versionName = "0.5.7-wallpapers-pack"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

@@ -39,6 +39,27 @@ object BundledWallpapers {
         BundledWallpaper("wp_genre_anime", "Azure Sky", "Anime", R.drawable.wp_genre_anime),
         BundledWallpaper("wp_genre_myths", "Marble & Aegean", "Myths", R.drawable.wp_genre_myths),
         BundledWallpaper("wp_genre_horror", "Crimson Mist", "Horror", R.drawable.wp_genre_horror),
+        // Scenic & Genre 20-Pack (WebP, 1080x2000)
+        BundledWallpaper("wp_pack_ancient_egypt", "Ancient Egypt", "History", R.drawable.wp_pack_ancient_egypt),
+        BundledWallpaper("wp_pack_greek_mythology", "Greek Mythology", "Myths", R.drawable.wp_pack_greek_mythology),
+        BundledWallpaper("wp_pack_norse_mythology", "Norse Mythology", "Myths", R.drawable.wp_pack_norse_mythology),
+        BundledWallpaper("wp_pack_japanese_folklore", "Japanese Folklore", "Myths", R.drawable.wp_pack_japanese_folklore),
+        BundledWallpaper("wp_pack_atlantis", "Atlantis", "Myths", R.drawable.wp_pack_atlantis),
+        BundledWallpaper("wp_pack_medieval_castle", "Medieval Castle", "Medieval", R.drawable.wp_pack_medieval_castle),
+        BundledWallpaper("wp_pack_age_of_exploration", "Age of Exploration", "History", R.drawable.wp_pack_age_of_exploration),
+        BundledWallpaper("wp_pack_noir_mystery", "Noir Mystery", "Mystery", R.drawable.wp_pack_noir_mystery),
+        BundledWallpaper("wp_pack_magical_library", "Magical Library", "Fantasy", R.drawable.wp_pack_magical_library),
+        BundledWallpaper("wp_pack_cosmic_mystery", "Cosmic Mystery", "Space", R.drawable.wp_pack_cosmic_mystery),
+        BundledWallpaper("wp_pack_deep_sea_mystery", "Deep Sea Mystery", "Nature", R.drawable.wp_pack_deep_sea_mystery),
+        BundledWallpaper("wp_pack_cyberpunk_city", "Cyberpunk City", "Sci-Fi", R.drawable.wp_pack_cyberpunk_city),
+        BundledWallpaper("wp_pack_space_exploration", "Space Exploration", "Space", R.drawable.wp_pack_space_exploration),
+        BundledWallpaper("wp_pack_alien_world", "Alien World", "Sci-Fi", R.drawable.wp_pack_alien_world),
+        BundledWallpaper("wp_pack_quantum_science", "Quantum Science", "Science", R.drawable.wp_pack_quantum_science),
+        BundledWallpaper("wp_pack_microscopic_world", "Microscopic World", "Science", R.drawable.wp_pack_microscopic_world),
+        BundledWallpaper("wp_pack_astronomy", "Astronomy", "Space", R.drawable.wp_pack_astronomy),
+        BundledWallpaper("wp_pack_renaissance_art", "Renaissance Art", "Art", R.drawable.wp_pack_renaissance_art),
+        BundledWallpaper("wp_pack_surrealism_dreamscape", "Surrealism Dreamscape", "Art", R.drawable.wp_pack_surrealism_dreamscape),
+        BundledWallpaper("wp_pack_abstract_art", "Abstract Art", "Art", R.drawable.wp_pack_abstract_art),
     )
 
     fun byId(id: String?): BundledWallpaper? =
