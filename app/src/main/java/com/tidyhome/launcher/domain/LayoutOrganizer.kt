@@ -5,6 +5,7 @@ import com.tidyhome.launcher.model.DockItem
 import com.tidyhome.launcher.model.HomeFolder
 import com.tidyhome.launcher.model.HomePlacement
 import com.tidyhome.launcher.model.LauncherLayoutState
+import com.tidyhome.launcher.model.SortMode
 import com.tidyhome.launcher.model.WidgetPlacement
 import java.text.Collator
 import java.util.Locale
@@ -29,7 +30,7 @@ data class CompactionResult(
 /**
  * Pure domain logic for managing home page grids, sticky page-1 favorites,
  * widget cell reservations, dock pinning, dead-icon pruning, and one-tap
- * alphabetical sorting + gap-free page compaction.
+ * sorting (A–Z, Date, Size) + gap-free page compaction.
  *
  * Kept Android-free so every edge case is directly unit-testable on the JVM.
  */
@@ -38,6 +39,34 @@ object LayoutOrganizer {
     private val collator: Collator = Collator.getInstance(Locale.getDefault()).apply {
         strength = Collator.PRIMARY
     }
+
+    /**
+     * Sorts apps using the selected [sortMode] with deterministic alphabetical tie-breaking.
+     */
+    fun sortApps(apps: List<AppInfo>, sortMode: SortMode = SortMode.ALPHABETICAL): List<AppInfo> =
+        when (sortMode) {
+            SortMode.ALPHABETICAL -> sortAppsAlphabetically(apps)
+            SortMode.INSTALL_DATE -> apps.sortedWith(
+                Comparator { a, b ->
+                    val byDate = b.installTimeMs.compareTo(a.installTimeMs)
+                    if (byDate != 0) byDate
+                    else {
+                        val byLabel = collator.compare(a.label, b.label)
+                        if (byLabel != 0) byLabel else a.componentKey.compareTo(b.componentKey)
+                    }
+                },
+            )
+            SortMode.SIZE -> apps.sortedWith(
+                Comparator { a, b ->
+                    val bySize = b.sizeBytes.compareTo(a.sizeBytes)
+                    if (bySize != 0) bySize
+                    else {
+                        val byLabel = collator.compare(a.label, b.label)
+                        if (byLabel != 0) byLabel else a.componentKey.compareTo(b.componentKey)
+                    }
+                },
+            )
+        }
 
     /**
      * Sorts apps alphabetically (case-insensitive, locale-aware) with deterministic tie-breaking.
@@ -246,6 +275,7 @@ object LayoutOrganizer {
         installedApps: List<AppInfo>,
         grid: GridDimensions,
         keepDockSeparate: Boolean,
+        sortMode: SortMode = SortMode.ALPHABETICAL,
         nowMs: Long = System.currentTimeMillis(),
     ): CompactionResult {
         val byKey = installedApps.associateBy { it.componentKey }
@@ -282,12 +312,13 @@ object LayoutOrganizer {
             .map { clampWidgetToGrid(it, grid) }
 
         val pinnedApps = survivingPinnedKeys.map { byKey.getValue(it) }
-        val unpinnedApps = sortAppsAlphabetically(
+        val unpinnedApps = sortApps(
             installedApps.filter {
                 it.componentKey !in dockKeys &&
                     it.componentKey !in pinnedKeySet &&
                     it.componentKey !in folderMemberKeys
             },
+            sortMode,
         )
 
         val (packed, placedFolders) = packAppsAndFoldersAroundReserved(

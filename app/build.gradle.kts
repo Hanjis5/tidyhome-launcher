@@ -14,8 +14,8 @@ android {
         applicationId = "com.tidyhome.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.3-uninstallfix"
+        versionCode = 10
+        versionName = "0.5.4-clock-sort"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

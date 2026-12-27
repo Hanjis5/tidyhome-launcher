@@ -210,4 +210,67 @@ class LayoutOrganizerTest {
         assertEquals(0, zebraAfter.row)
         assertEquals(0, zebraAfter.col)
     }
+
+    @Test
+    fun sortApps_byInstallDateAndSize_ordersDescendingWithAlphabeticalTieBreak() {
+        val apps = listOf(
+            AppInfo("com.example.zebra", "Main", "Zebra", installTimeMs = 9_000L, sizeBytes = 10_000L),
+            AppInfo("com.example.beta", "Main", "Beta", installTimeMs = 5_000L, sizeBytes = 100_000L),
+            AppInfo("com.example.alpha", "Main", "Alpha", installTimeMs = 5_000L, sizeBytes = 100_000L),
+            AppInfo("com.example.huge", "Main", "Huge", installTimeMs = 2_000L, sizeBytes = 900_000L),
+        )
+
+        val byDate = LayoutOrganizer.sortApps(apps, com.tidyhome.launcher.model.SortMode.INSTALL_DATE)
+        assertEquals(listOf("Zebra", "Alpha", "Beta", "Huge"), byDate.map { it.label })
+
+        val bySize = LayoutOrganizer.sortApps(apps, com.tidyhome.launcher.model.SortMode.SIZE)
+        assertEquals(listOf("Huge", "Alpha", "Beta", "Zebra"), bySize.map { it.label })
+
+        val byAz = LayoutOrganizer.sortApps(apps, com.tidyhome.launcher.model.SortMode.ALPHABETICAL)
+        assertEquals(listOf("Alpha", "Beta", "Huge", "Zebra"), byAz.map { it.label })
+    }
+
+    @Test
+    fun sortAndCompact_bySize_keepsPinnedFavoritesAtTopAndSortsRestBySize() {
+        val apps = listOf(
+            AppInfo("com.example.tiny", "Main", "Tiny", installTimeMs = 1_000L, sizeBytes = 10_000L),
+            AppInfo("com.example.medium", "Main", "Medium", installTimeMs = 2_000L, sizeBytes = 200_000L),
+            AppInfo("com.example.giant", "Main", "Giant", installTimeMs = 3_000L, sizeBytes = 800_000L),
+            AppInfo("com.example.small", "Main", "Small", installTimeMs = 4_000L, sizeBytes = 50_000L),
+        )
+        var layout = LayoutOrganizer.createInitialLayout(apps, grid4x5, keepDockSeparate = false)
+        layout = LayoutOrganizer.togglePinToPage1(layout, apps[0], apps, grid4x5, keepDockSeparate = false).first // Pin Tiny
+
+        val result = LayoutOrganizer.sortAndCompact(
+            current = layout,
+            installedApps = apps,
+            grid = grid4x5,
+            keepDockSeparate = false,
+            sortMode = com.tidyhome.launcher.model.SortMode.SIZE,
+        )
+
+        assertEquals(listOf("Tiny", "Giant", "Medium", "Small"), result.state.placements.map { it.label })
+        assertTrue(result.state.placements.first().isPinned)
+        assertEquals(0, LayoutOrganizer.countEmptyGaps(result.state.placements, grid4x5, result.state.totalPages))
+    }
+
+    @Test
+    fun clockConfigAndSortMode_persistViaJsonRoundTrip() {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        val original = com.tidyhome.launcher.model.LauncherSettings(
+            sortMode = com.tidyhome.launcher.model.SortMode.SIZE,
+            clockConfig = com.tidyhome.launcher.model.ClockConfig(
+                showClock = true,
+                showDate = true,
+                use24Hour = true,
+                showSeconds = true,
+                dateFormat = com.tidyhome.launcher.model.DateFormatStyle.FULL,
+                size = com.tidyhome.launcher.model.ClockSize.LARGE,
+                alignment = com.tidyhome.launcher.model.ClockAlignment.CENTER,
+            ),
+        )
+        val encoded = json.encodeToString(com.tidyhome.launcher.model.LauncherSettings.serializer(), original)
+        val decoded = json.decodeFromString(com.tidyhome.launcher.model.LauncherSettings.serializer(), encoded)
+        assertEquals(original, decoded)
+    }
 }

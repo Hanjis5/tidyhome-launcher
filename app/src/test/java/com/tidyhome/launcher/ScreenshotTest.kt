@@ -431,4 +431,46 @@ class ScreenshotTest {
     @Test fun pack_anime_sky() = renderThemeWithWallpaper(BundledThemes.animeSky)
     @Test fun pack_myths() = renderThemeWithWallpaper(BundledThemes.myths)
     @Test fun pack_horror() = renderThemeWithWallpaper(BundledThemes.horror)
+
+    @Test
+    fun v054_custom_clock_and_sort_pill() {
+        val theme = BundledThemes.croissantRover
+        val compacted = LayoutOrganizer.sortAndCompact(messyLayout(), sampleApps, grid, keepDockSeparate = true).state
+        paparazzi.snapshot {
+            TidyHomeTheme(theme) {
+                HomeScreen(
+                    theme = theme,
+                    layout = compacted,
+                    grid = grid,
+                    appsByKey = appsByKey,
+                    isDefaultLauncher = true,
+                    showDefaultBanner = false,
+                    showActionBar = true,
+                    gapCount = 0,
+                    selectedBundledWallpaperId = theme.wallpaper.recommendedWallpaperId,
+                    allAppsForSearch = LayoutOrganizer.sortAppsAlphabetically(sampleApps),
+                    clockConfig = com.tidyhome.launcher.model.ClockConfig(
+                        showClock = true,
+                        showDate = true,
+                        use24Hour = true,
+                        showSeconds = true,
+                        dateFormat = com.tidyhome.launcher.model.DateFormatStyle.FULL,
+                        size = com.tidyhome.launcher.model.ClockSize.LARGE,
+                        alignment = com.tidyhome.launcher.model.ClockAlignment.CENTER,
+                    ),
+                    sortMode = com.tidyhome.launcher.model.SortMode.SIZE,
+                    onAppClick = {},
+                    onAppLongClick = {},
+                    onOpenDrawer = {},
+                    onSortAndCompact = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {},
+                    onRequestDefaultLauncher = {},
+                    onDismissDefaultBanner = {},
+                    clockTextOverride = "17:42:08",
+                    dateTextOverride = "Saturday, December 26",
+                )
+            }
+        }
+    }
 }

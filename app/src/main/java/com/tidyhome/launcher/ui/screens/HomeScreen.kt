@@ -106,6 +106,8 @@ fun HomeScreen(
     gestures: GestureSettings = GestureSettings(),
     showCroissantRover: Boolean = false,
     isScreenActive: Boolean = true,
+    clockConfig: com.tidyhome.launcher.model.ClockConfig = com.tidyhome.launcher.model.ClockConfig(),
+    sortMode: com.tidyhome.launcher.model.SortMode = com.tidyhome.launcher.model.SortMode.ALPHABETICAL,
     widgetViewFactory: ((WidgetPlacement) -> AppWidgetHostView?)? = null,
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
@@ -149,12 +151,28 @@ fun HomeScreen(
         }
     }
 
-    val now = remember { LocalDateTime.now() }
-    val clockText = clockTextOverride ?: remember(now) {
-        now.format(DateTimeFormatter.ofPattern("h:mm", Locale.getDefault()))
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(clockConfig.showSeconds, clockTextOverride) {
+        if (clockTextOverride == null) {
+            while (true) {
+                now = LocalDateTime.now()
+                kotlinx.coroutines.delay(if (clockConfig.showSeconds) 1000L else 15000L)
+            }
+        }
     }
-    val dateText = dateTextOverride ?: remember(now) {
-        now.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    val clockPattern = remember(clockConfig.use24Hour, clockConfig.showSeconds) {
+        when {
+            clockConfig.use24Hour && clockConfig.showSeconds -> "HH:mm:ss"
+            clockConfig.use24Hour -> "HH:mm"
+            clockConfig.showSeconds -> "h:mm:ss"
+            else -> "h:mm"
+        }
+    }
+    val clockText = clockTextOverride ?: remember(now, clockPattern) {
+        now.format(DateTimeFormatter.ofPattern(clockPattern, Locale.getDefault()))
+    }
+    val dateText = dateTextOverride ?: remember(now, clockConfig.dateFormat) {
+        now.format(DateTimeFormatter.ofPattern(clockConfig.dateFormat.pattern, Locale.getDefault()))
     }
 
     val placementsByPage: Map<Int, Map<Pair<Int, Int>, HomePlacement>> = remember(layout.placements) {
@@ -305,7 +323,13 @@ fun HomeScreen(
             }
 
             // Header clock + quick actions
-            if (theme.pageLayout.showHeaderClock || showActionBar) {
+            val showHeader = (theme.pageLayout.showHeaderClock && (clockConfig.showClock || clockConfig.showDate))
+            if (showHeader || showActionBar) {
+                val clockAlign = when (clockConfig.alignment) {
+                    com.tidyhome.launcher.model.ClockAlignment.LEFT -> Alignment.Start
+                    com.tidyhome.launcher.model.ClockAlignment.CENTER -> Alignment.CenterHorizontally
+                    com.tidyhome.launcher.model.ClockAlignment.RIGHT -> Alignment.End
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -313,22 +337,29 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (theme.pageLayout.showHeaderClock) {
-                        Column {
-                            Text(
-                                text = clockText,
-                                color = onBg,
-                                fontSize = (theme.typography.headerSizeSp * 1.45f).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = fontFamily,
-                            )
-                            Text(
-                                text = dateText,
-                                color = muted,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = fontFamily,
-                            )
+                    if (showHeader) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = clockAlign,
+                        ) {
+                            if (clockConfig.showClock) {
+                                Text(
+                                    text = clockText,
+                                    color = onBg,
+                                    fontSize = (theme.typography.headerSizeSp * clockConfig.size.scaleFactor).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = fontFamily,
+                                )
+                            }
+                            if (clockConfig.showDate) {
+                                Text(
+                                    text = dateText,
+                                    color = muted,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = fontFamily,
+                                )
+                            }
                         }
                     } else {
                         Spacer(modifier = Modifier.width(1.dp))
@@ -360,13 +391,13 @@ fun HomeScreen(
                                 } else onBg
                                 Icon(
                                     imageVector = Icons.Rounded.SortByAlpha,
-                                    contentDescription = "Sort A–Z & Compact",
+                                    contentDescription = "Sort & Compact",
                                     tint = contentColor,
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = if (gapCount > 0) "Compact ($gapCount)" else "A–Z",
+                                    text = if (gapCount > 0) "Compact ($gapCount)" else sortMode.shortLabel,
                                     color = contentColor,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,

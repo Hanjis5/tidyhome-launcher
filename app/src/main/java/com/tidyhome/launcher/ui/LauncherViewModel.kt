@@ -118,7 +118,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }.getOrNull()
 
             val apps = appRepository.loadLaunchableApps()
-            val sortedApps = LayoutOrganizer.sortAppsAlphabetically(apps)
+            val sortedApps = LayoutOrganizer.sortApps(apps, settings.sortMode)
             val appsByKey = apps.associateBy { it.componentKey }
             val hasUsageAccess = UsageStatsHelper.hasUsageAccess(context)
             val mostUsed = if (settings.showMostUsedRow && hasUsageAccess) {
@@ -296,17 +296,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun sortAndCompact() {
         viewModelScope.launch {
             val state = _uiState.value
+            val mode = state.settings.sortMode
             val result = LayoutOrganizer.sortAndCompact(
                 current = state.layout,
                 installedApps = state.installedApps,
                 grid = state.effectiveGrid,
                 keepDockSeparate = state.settings.keepDockSeparateFromHome,
+                sortMode = mode,
             )
             store.saveLayout(result.state)
-            _uiState.update { it.copy(layout = result.state) }
+            _uiState.update {
+                it.copy(
+                    layout = result.state,
+                    sortedApps = LayoutOrganizer.sortApps(state.installedApps, mode),
+                )
+            }
 
             val summary = buildString {
-                append("Sorted A–Z · ")
+                append("Sorted by ${mode.shortLabel} · ")
                 append("${result.pagesAfter} page")
                 if (result.pagesAfter != 1) append("s")
                 if (result.state.pinnedHomeKeys.isNotEmpty()) {
@@ -393,13 +400,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 rows = (newSettings.gridRowsOverride ?: theme.grid.rows).coerceIn(3, 8),
                 dockCount = (newSettings.dockIconCountOverride ?: theme.grid.dockIconCount).coerceIn(0, 6),
             )
-            val reconciled = LayoutOrganizer.reconcile(
-                current = current.layout,
-                installedApps = current.installedApps,
-                grid = newGrid,
-                autoCompact = newSettings.autoCompactOnPackageChange,
-                keepDockSeparate = newSettings.keepDockSeparateFromHome,
-            )
+            val sortChanged = newSettings.sortMode != current.settings.sortMode
+            val reconciled = if (sortChanged) {
+                LayoutOrganizer.sortAndCompact(
+                    current = current.layout,
+                    installedApps = current.installedApps,
+                    grid = newGrid,
+                    keepDockSeparate = newSettings.keepDockSeparateFromHome,
+                    sortMode = newSettings.sortMode,
+                ).state
+            } else {
+                LayoutOrganizer.reconcile(
+                    current = current.layout,
+                    installedApps = current.installedApps,
+                    grid = newGrid,
+                    autoCompact = newSettings.autoCompactOnPackageChange,
+                    keepDockSeparate = newSettings.keepDockSeparateFromHome,
+                )
+            }
+            val sortedApps = LayoutOrganizer.sortApps(current.installedApps, newSettings.sortMode)
             val hasUsageAccess = UsageStatsHelper.hasUsageAccess(context)
             val mostUsed = if (newSettings.showMostUsedRow && hasUsageAccess) {
                 withContext(Dispatchers.IO) {
@@ -413,6 +432,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     settings = newSettings,
                     layout = reconciled,
+                    sortedApps = sortedApps,
                     hasUsageAccess = hasUsageAccess,
                     mostUsedApps = mostUsed,
                 )

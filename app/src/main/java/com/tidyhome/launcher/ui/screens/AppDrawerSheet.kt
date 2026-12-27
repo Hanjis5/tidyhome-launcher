@@ -69,6 +69,7 @@ fun AppDrawerSheet(
     onAppClick: (AppInfo) -> Unit,
     onAppLongClick: (AppInfo) -> Unit,
     onDismiss: () -> Unit,
+    sortLabel: String = "Alphabetical (A–Z)",
     initialQuery: String = "",
     modifier: Modifier = Modifier,
 ) {
@@ -198,7 +199,7 @@ fun AppDrawerSheet(
                         fontFamily = fontFamily,
                     )
                     Text(
-                        text = "${filteredApps.size} apps · sorted A–Z",
+                        text = "${filteredApps.size} apps · $sortLabel",
                         color = muted,
                         fontSize = 11.5.sp,
                         fontFamily = fontFamily,

@@ -148,6 +148,8 @@ fun TidyHomeRoot(
                 gestures = state.settings.gestures,
                 showCroissantRover = state.settings.croissantRoverLiveBgEnabled,
                 isScreenActive = isScreenActive && overlay == OverlayScreen.NONE,
+                clockConfig = state.settings.clockConfig,
+                sortMode = state.settings.sortMode,
                 widgetViewFactory = widgetViewFactory,
                 onAppClick = { viewModel.launchApp(it) },
                 onAppLongClick = { selectedAppForMenu = it },
@@ -176,6 +178,7 @@ fun TidyHomeRoot(
                     theme = state.activeTheme,
                     sortedApps = state.sortedApps,
                     grid = state.effectiveGrid,
+                    sortLabel = state.settings.sortMode.displayLabel,
                     onAppClick = {
                         viewModel.launchApp(it)
                         overlay = OverlayScreen.NONE

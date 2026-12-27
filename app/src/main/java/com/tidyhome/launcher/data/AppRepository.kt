@@ -44,12 +44,28 @@ class AppRepository(private val context: Context) {
                 renderIconBitmap(info.loadIcon(pm))
             }.getOrNull()?.also { iconCache[key] = it }
 
+            val installTime = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0L)).lastUpdateTime
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(pkg, 0).lastUpdateTime
+                }
+            }.getOrDefault(0L)
+
+            val apkSize = runCatching {
+                val src = activityInfo.applicationInfo?.sourceDir
+                if (src != null) java.io.File(src).length() else 0L
+            }.getOrDefault(0L)
+
             AppInfo(
                 packageName = pkg,
                 activityName = cls,
                 label = label,
                 icon = bitmap,
                 accentColorArgb = sampleAccentColor(bitmap, pkg),
+                installTimeMs = installTime,
+                sizeBytes = apkSize,
             )
         }
 

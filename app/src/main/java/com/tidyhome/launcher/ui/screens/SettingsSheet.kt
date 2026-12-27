@@ -243,9 +243,38 @@ fun SettingsSheet(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+                Text("Sort order", color = onBg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    com.tidyhome.launcher.model.SortMode.entries.forEach { mode ->
+                        val selected = settings.sortMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .clickable { onUpdateSettings(settings.copy(sortMode = mode)) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = mode.shortLabel,
+                                color = if (selected) primary else onBg,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
                 ToggleRow(
                     title = "Auto-compact on install / uninstall",
-                    subtitle = "Keeps pinned favorites, folders & widgets intact while sorting apps A–Z",
+                    subtitle = "Keeps pinned favorites, folders & widgets intact while sorting apps",
                     checked = settings.autoCompactOnPackageChange,
                     onBg = onBg,
                     muted = muted,
@@ -263,12 +292,114 @@ fun SettingsSheet(
                 Spacer(modifier = Modifier.height(8.dp))
                 ToggleRow(
                     title = "Show quick action bar on home",
-                    subtitle = "Displays A–Z Compact, Themes, and Settings pills in the header",
+                    subtitle = "Displays Sort/Compact, Themes, and Settings pills in the header",
                     checked = settings.showHomeActionBar,
                     onBg = onBg,
                     muted = muted,
                     onCheckedChange = { onUpdateSettings(settings.copy(showHomeActionBar = it)) },
                 )
+            }
+
+            // Customizable Clock & Date card
+            SectionCard(surface = surface, border = onBg.copy(alpha = 0.1f)) {
+                val cc = settings.clockConfig
+                Text("Clock & Date", color = onBg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Show clock",
+                    subtitle = "Display time on the main home page",
+                    checked = cc.showClock,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = { onUpdateSettings(settings.copy(clockConfig = cc.copy(showClock = it))) },
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                ToggleRow(
+                    title = "Show date",
+                    subtitle = "Display date underneath the clock",
+                    checked = cc.showDate,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = { onUpdateSettings(settings.copy(clockConfig = cc.copy(showDate = it))) },
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                ToggleRow(
+                    title = "24-hour format",
+                    subtitle = "Use 14:30 instead of 2:30",
+                    checked = cc.use24Hour,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = { onUpdateSettings(settings.copy(clockConfig = cc.copy(use24Hour = it))) },
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                ToggleRow(
+                    title = "Show seconds",
+                    subtitle = "Updates every second while home screen is visible",
+                    checked = cc.showSeconds,
+                    onBg = onBg,
+                    muted = muted,
+                    onCheckedChange = { onUpdateSettings(settings.copy(clockConfig = cc.copy(showSeconds = it))) },
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Date format", color = onBg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.tidyhome.launcher.model.DateFormatStyle.entries.forEach { style ->
+                        val selected = cc.dateFormat == style
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .clickable { onUpdateSettings(settings.copy(clockConfig = cc.copy(dateFormat = style))) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(style.label, color = if (selected) primary else onBg, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Clock size", color = onBg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.tidyhome.launcher.model.ClockSize.entries.forEach { sz ->
+                        val selected = cc.size == sz
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .clickable { onUpdateSettings(settings.copy(clockConfig = cc.copy(size = sz))) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(sz.label, color = if (selected) primary else onBg, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Alignment", color = onBg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.tidyhome.launcher.model.ClockAlignment.entries.forEach { align ->
+                        val selected = cc.alignment == align
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) primary.copy(alpha = 0.22f) else onBg.copy(alpha = 0.06f))
+                                .border(1.dp, if (selected) primary else muted.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+                                .clickable { onUpdateSettings(settings.copy(clockConfig = cc.copy(alignment = align))) }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(align.label, color = if (selected) primary else onBg, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
             }
 
             // Phase 2: Context Row (clock-only, off by default)

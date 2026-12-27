@@ -85,3 +85,43 @@ data class LauncherBackupBundle(
         const val FILE_EXTENSION = ".tidybackup.json"
     }
 }
+
+@Serializable
+enum class SortMode(val shortLabel: String, val displayLabel: String) {
+    ALPHABETICAL("A–Z", "Alphabetical (A–Z)"),
+    INSTALL_DATE("Date", "Install date (newest)"),
+    SIZE("Size", "App size (largest)"),
+}
+
+@Serializable
+enum class DateFormatStyle(val pattern: String, val label: String) {
+    SHORT("EEE, MMM d", "Short"),
+    FULL("EEEE, MMMM d", "Full"),
+    NUMERIC("M/d/yyyy", "Numeric"),
+    DAY_MONTH("MMM d", "Day/Mo"),
+}
+
+@Serializable
+enum class ClockSize(val scaleFactor: Float, val label: String) {
+    SMALL(1.12f, "Small"),
+    MEDIUM(1.45f, "Medium"),
+    LARGE(1.90f, "Large"),
+}
+
+@Serializable
+enum class ClockAlignment(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right"),
+}
+
+@Serializable
+data class ClockConfig(
+    val showClock: Boolean = true,
+    val showDate: Boolean = true,
+    val use24Hour: Boolean = false,
+    val showSeconds: Boolean = false,
+    val dateFormat: DateFormatStyle = DateFormatStyle.SHORT,
+    val size: ClockSize = ClockSize.MEDIUM,
+    val alignment: ClockAlignment = ClockAlignment.LEFT,
+)
